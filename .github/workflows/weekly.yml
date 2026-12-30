@@ -1,0 +1,33 @@
+name: Energielabels
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 6"   # zaterdagochtend
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python check.py
+        env:
+          EP_API_KEY: ${{ secrets.EP_API_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+      - run: |
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add results.json
+          git diff --cached --quiet || git commit -m "Nieuwe resultaten"
+          git push
+      - run: mkdir site && cp index.html results.json site/
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: site}
+      - uses: actions/deploy-pages@v4
