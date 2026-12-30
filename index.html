@@ -1,34 +1,81 @@
 <!doctype html><html lang="nl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Labels">
-<title>Labels Dordrecht</title>
+<title>Nieuwe energielabels</title>
 <style>
-:root{--bg:#f2f2f7;--card:#fff;--tx:#111;--sub:#6d6d72;--acc:#0a7aff}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sub:#98989f}}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 32px}
-h1{font-size:32px;margin:20px 0 2px}p{color:var(--sub);margin:4px 0 14px}
-#f{display:flex;gap:8px;overflow-x:auto;margin-bottom:14px}
-button{border:0;border-radius:99px;padding:8px 14px;background:var(--card);color:var(--tx);white-space:nowrap;font:inherit}
-button.on{background:var(--acc);color:#fff}
-a{display:block;background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px;color:inherit;text-decoration:none}
-a b{display:block}a span{color:var(--sub);font-size:14px}em{color:var(--acc);font-style:normal;font-size:13px}
+:root{--bg:#f2f2f7;--card:#fff;--tx:#111;--sub:#6d6d72;--acc:#0066d6}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sub:#98989f;--acc:#409cff}}
+body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--tx);font:16px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 32px}
+h1{font-size:28px;margin:20px 0 2px}p{color:var(--sub);margin:4px 0 14px}
+label{display:block;font-size:13px;color:var(--sub);margin-bottom:10px}
+input[type=text],input[type=number]{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:11px 12px;border:0;border-radius:10px;background:var(--card);color:var(--tx);font:inherit}
+.rij{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.rij label{margin:0;padding:8px 12px;border-radius:99px;background:var(--card);color:var(--tx);font-size:15px}
+button{border:0;border-radius:10px;padding:11px 16px;background:var(--acc);color:#fff;font:inherit;width:100%;margin-bottom:14px}
+button:disabled{opacity:.4}
+article{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px}
+article b{display:block}article span{display:block;color:var(--sub);font-size:14px;margin:2px 0 8px}
+a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;font-size:13px}
 </style></head><body>
-<h1>Dordrecht</h1><p id="s">Laden…</p><div id="f"></div><div id="l"></div>
+<h1>Nieuwe energielabels</h1><p id="status">Laden…</p>
+<label>Woonplaats<input type="text" id="stad" list="steden" autocomplete="off" placeholder="Typ een plaats"></label>
+<datalist id="steden"></datalist>
+<div class="rij" id="types"></div>
+<label>Minimale oppervlakte (m²)<input type="number" id="m2" min="0" step="5" inputmode="numeric"></label>
+<button id="export" disabled>Exporteer als CSV</button>
+<div id="lijst"></div>
 <script>
 const $=id=>document.getElementById(id);
-let data=[],keuze="Alles";
-const el=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e};
+const TYPES=["Vrijstaand","2-onder-1-kap","Hoekwoning"];
+const el=(t,x="")=>{const e=document.createElement(t);e.textContent=x;return e};
+const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+let keuze={stad:"Dordrecht",types:[...TYPES],m2:115};
+try{Object.assign(keuze,JSON.parse(localStorage.getItem("keuze"))||{})}catch(e){}
+let meta,huizen=[],zicht=[],plaats="",beurt=0;
+const bewaar=()=>{try{localStorage.setItem("keuze",JSON.stringify(keuze))}catch(e){}};
+const maps=h=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(`${h.straat} ${h.nr}, ${h.postcode} ${plaats}`);
 function teken(){
-  $("f").replaceChildren(...["Alles","Vrijstaand","2-onder-1-kap","Hoekwoning"].map(k=>{
-    const b=el("button",k);if(k===keuze)b.className="on";b.onclick=()=>{keuze=k;teken()};return b}));
-  const rij=data.filter(h=>keuze==="Alles"||h.soort===keuze);
-  $("l").replaceChildren(...rij.map(h=>{
-    const a=el("a","");a.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(h.adres+" "+h.postcode+" Dordrecht");
-    a.append(el("b",h.adres),el("span",`${h.soort} · ${h.m2} m² · label ${h.label} · ${new Date(h.datum).toLocaleDateString("nl-NL",{day:"numeric",month:"short"})} `));
-    if(h.nieuw)a.append(el("em","Nieuw"));return a}));
-  if(!rij.length)$("l").append(el("p","Geen woningen gevonden."));
+  zicht=huizen.filter(h=>keuze.types.includes(h.soort)&&h.m2>=keuze.m2);
+  const week=new Date(meta.bijgewerkt)-7*864e5;
+  $("status").textContent=`${zicht.length} woningen in ${plaats}, afgelopen ${meta.dagen} dagen · bijgewerkt ${meta.bijgewerkt}`;
+  $("export").disabled=!zicht.length;
+  $("lijst").replaceChildren(...zicht.map(h=>{
+    const a=el("article"),link=el("a","Bekijk op Google Maps");
+    link.href=maps(h);link.target="_blank";link.rel="noopener";
+    a.append(el("b",`${h.straat} ${h.nr}`),el("span",`${h.soort} · ${h.m2} m² · label ${h.label} · ${new Date(h.datum).toLocaleDateString("nl-NL",{day:"numeric",month:"short"})}`),link);
+    if(new Date(h.datum)>=week)a.querySelector("b").append(" ",el("em","Nieuw"));
+    return a}));
+  if(!zicht.length)$("lijst").append(el("p","Geen woningen met deze keuze."));
 }
-fetch("results.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
-  data=d.huizen;$("s").textContent=`${data.length} woningen, afgelopen 30 dagen · bijgewerkt ${d.bijgewerkt}`;teken()})
-.catch(()=>$("s").textContent="Nog geen resultaten. Start eerst de workflow in GitHub.");
+async function laad(){
+  const nr=++beurt,naam=meta.plaatsen.find(p=>p.toLowerCase()===$("stad").value.trim().toLowerCase());
+  if(!naam){huizen=[];zicht=[];$("lijst").replaceChildren();$("export").disabled=true;
+    $("status").textContent="Kies een woonplaats uit de lijst. Staat hij er niet bij, dan zijn er geen nieuwe labels.";return}
+  let data;
+  try{const r=await fetch(`data/${slug(naam)}.json`,{cache:"no-cache"});if(!r.ok)throw 0;data=await r.json()}
+  catch(e){if(nr===beurt){$("status").textContent="Laden mislukt. Probeer het opnieuw.";$("export").disabled=true;$("lijst").replaceChildren()}return}
+  if(nr!==beurt)return;
+  plaats=naam;huizen=data;keuze.stad=naam;bewaar();teken();
+}
+async function exporteer(){
+  const cel=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  const rijen=[["Straat","Huisnummer","Postcode","Woonplaats","Type","m2","Label","Geregistreerd","Google Maps"],
+    ...zicht.map(h=>[h.straat,h.nr,h.postcode,plaats,h.soort,h.m2,h.label,h.datum,maps(h)])];
+  const naam=`energielabels-${slug(plaats)}-${meta.bijgewerkt}.csv`;
+  const bestand=new File(["\ufeff"+rijen.map(r=>r.map(cel).join(";")).join("\r\n")],naam,{type:"text/csv"});
+  if(/iPhone|iPad/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[bestand]})){
+    try{await navigator.share({files:[bestand]})}catch(e){}return}
+  const a=el("a");a.href=URL.createObjectURL(bestand);a.download=naam;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$("types").append(...TYPES.map(t=>{const l=el("label"),c=el("input");c.type="checkbox";c.checked=keuze.types.includes(t);
+  c.onchange=()=>{keuze.types=TYPES.filter(x=>x===t?c.checked:keuze.types.includes(x));bewaar();if(plaats&&huizen.length)teken()};
+  l.append(c," "+t);return l}));
+$("stad").value=keuze.stad;$("m2").value=keuze.m2;
+$("m2").oninput=()=>{keuze.m2=Math.max(0,Number($("m2").value)||0);bewaar();if(huizen.length)teken()};
+$("export").onclick=exporteer;
+fetch("data/index.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+  meta=d;$("steden").append(...d.plaatsen.map(p=>{const o=el("option");o.value=p;return o}));
+  $("stad").oninput=laad;laad()})
+.catch(()=>$("status").textContent="Nog geen gegevens. Start eerst de workflow in GitHub.");
 </script></body></html>

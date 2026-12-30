@@ -1,10 +1,12 @@
-"""Zoekt nieuwe energielabels in Dordrecht in de openbare bestanden van EP-Online."""
-import json, os, sys, tempfile, zipfile, datetime as dt
+"""Maakt per woonplaats een lijst met nieuwe energielabels uit de openbare bestanden van EP-Online."""
+import json, os, re, sys, tempfile, time, zipfile, datetime as dt
 import urllib.request, urllib.parse, urllib.error
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 
-DAGEN, MIN_M2 = 30, 115
+DAGEN = 30
 API = "https://public.ep-online.nl/api/v5/Mutatiebestand/DownloadInfo"
+CACHE, UIT = "adressen.json", "data"
 
 def lokaal(tag): return tag.rsplit("}", 1)[-1]
 
@@ -23,11 +25,9 @@ def sleutel(r):
         ("Postcode", "Huisnummer", "Huisletter", "Huisnummertoevoeging", "Detailaanduiding"))
 
 def past(r, vanaf):
-    try: m2 = float(r.get("Gebruiksoppervlakte_thermische_zone", "0"))
+    try: float(r.get("Gebruiksoppervlakte_thermische_zone", ""))
     except ValueError: return False
-    pc = r.get("Postcode", "")[:4]
-    return (pc.isdigit() and 3311 <= int(pc) <= 3329 and m2 >= MIN_M2
-            and soort(r) is not None and r.get("Registratiedatum", "") >= vanaf)
+    return bool(r.get("Postcode")) and soort(r) is not None and r.get("Registratiedatum", "") >= vanaf
 
 def records(zpad):
     """Leest XML uit de zip als stroom, zodat ook het grote totaalbestand past."""
@@ -59,33 +59,30 @@ def download(url, key):
     urllib.request.urlretrieve(info["downloadUrl"], pad)
     return pad
 
-def adres(r):
-    """Straatnaam en woonplaats via PDOK."""
-    basis = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?"
-    vbo = r.get("BAGVerblijfsobjectID")
-    q = f"adresseerbaarobject_id:{vbo}" if vbo else f"{r['Postcode']} {r.get('Huisnummer','')}"
-    url = basis + urllib.parse.urlencode({"q": q, "fq": "type:adres", "rows": 1})
-    with urllib.request.urlopen(url, timeout=30) as res:
-        docs = json.load(res)["response"]["docs"]
-    return docs[0] if docs else {}
+def zoek(postcode):
+    """[straatnaam, woonplaats] via PDOK; None als de dienst niet antwoordt."""
+    url = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?" + urllib.parse.urlencode(
+        {"q": f"postcode:{postcode}", "fq": "type:postcode", "rows": 1})
+    for poging in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as res:
+                docs = json.load(res)["response"]["docs"]
+            d = docs[0] if docs else {}
+            return [d.get("straatnaam"), d.get("woonplaatsnaam")]
+        except (OSError, ValueError, KeyError):
+            time.sleep(2 ** poging)
+    return None
 
-def item(r):
-    a = adres(r)
+def slug(naam):
+    return re.sub(r"[^a-z0-9]+", "-", naam.lower()).strip("-")
+
+def item(r, straat):
     nr = r.get("Huisnummer", "") + r.get("Huisletter", "")
     if r.get("Huisnummertoevoeging"): nr += "-" + r["Huisnummertoevoeging"]
     d = r["Registratiedatum"]
-    return {"id": sleutel(r), "woonplaats": a.get("woonplaatsnaam"),
-            "adres": f"{a.get('straatnaam', r['Postcode'])} {nr}", "postcode": r["Postcode"],
+    return {"straat": straat or r["Postcode"], "nr": nr, "postcode": r["Postcode"],
             "soort": soort(r), "m2": round(float(r["Gebruiksoppervlakte_thermische_zone"])),
             "label": r.get("Energieklasse", "?"), "datum": f"{d[:4]}-{d[4:6]}-{d[6:]}"}
-
-def push(tekst):
-    topic = os.environ.get("NTFY_TOPIC")
-    if not topic: return print("Geen NTFY_TOPIC ingesteld, dus geen push.")
-    headers = {"Title": "Energielabels Dordrecht", "Tags": "house"}
-    if os.environ.get("APP_URL"): headers["Click"] = os.environ["APP_URL"]
-    urllib.request.urlopen(urllib.request.Request(
-        "https://ntfy.sh/" + topic, data=tekst.encode(), headers=headers), timeout=30)
 
 def main():
     key = os.environ.get("EP_API_KEY") or sys.exit("EP_API_KEY ontbreekt")
@@ -108,26 +105,37 @@ def main():
         for r in records(pad): verwerk(gevonden, r, vanaf)
         os.remove(pad)
         dag += dt.timedelta(days=1)
-
-    huizen = [item(r) for r in gevonden.values()]
-    huizen = [h for h in huizen if h["woonplaats"] in ("Dordrecht", None)]
-    huizen.sort(key=lambda h: h["datum"], reverse=True)
+    if not gevonden:
+        sys.exit("Geen enkele woning gevonden: controleer de veldnamen in het bestand.")
 
     try:
-        with open("results.json", encoding="utf-8") as f: oud = json.load(f)
-    except FileNotFoundError: oud = {}
-    bekend = set(oud.get("gemeld", []))
-    for h in huizen: h["nieuw"] = h["id"] not in bekend
-    nieuw = [h for h in huizen if h["nieuw"]]
+        with open(CACHE, encoding="utf-8") as f: cache = json.load(f)
+    except FileNotFoundError: cache = {}
+    nodig = sorted({r["Postcode"] for r in gevonden.values()} - cache.keys())
+    print(f"{len(gevonden)} woningen, {len(nodig)} postcodes opzoeken")
+    with ThreadPoolExecutor(8) as pool:
+        for pc, adres in zip(nodig, pool.map(zoek, nodig)):
+            if adres: cache[pc] = adres
+    with open(CACHE, "w", encoding="utf-8") as f:
+        json.dump(cache, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
-    regels = [f"{h['adres']}: {h['soort']}, {h['m2']} m2, label {h['label']}" for h in nieuw[:8]]
-    if len(nieuw) > 8: regels.append(f"... en nog {len(nieuw) - 8}")
-    push(f"{len(nieuw)} nieuw\n" + "\n".join(regels) if nieuw else "Deze week niets nieuws.")
+    plaatsen, zonder = {}, 0
+    for r in gevonden.values():
+        straat, plaats = cache.get(r["Postcode"]) or [None, None]
+        if plaats: plaatsen.setdefault(plaats, []).append(item(r, straat))
+        else: zonder += 1
+    print(f"{zonder} woningen zonder woonplaats overgeslagen")
+    if zonder > len(gevonden) * 0.2:
+        sys.exit("Te veel adressen niet gevonden bij PDOK; de oude lijst blijft staan.")
 
-    with open("results.json", "w", encoding="utf-8") as f:
-        json.dump({"bijgewerkt": vandaag.isoformat(), "huizen": huizen,
-                   "gemeld": sorted(bekend | {h["id"] for h in huizen})},
-                  f, ensure_ascii=False, indent=1)
-    print(f"{len(huizen)} huizen, waarvan {len(nieuw)} nieuw")
+    os.makedirs(UIT, exist_ok=True)
+    for plaats, huizen in plaatsen.items():
+        huizen.sort(key=lambda h: h["datum"], reverse=True)
+        with open(f"{UIT}/{slug(plaats)}.json", "w", encoding="utf-8") as f:
+            json.dump(huizen, f, ensure_ascii=False)
+    with open(f"{UIT}/index.json", "w", encoding="utf-8") as f:
+        json.dump({"bijgewerkt": vandaag.isoformat(), "dagen": DAGEN,
+                   "plaatsen": sorted(plaatsen)}, f, ensure_ascii=False)
+    print(f"{len(plaatsen)} woonplaatsen geschreven")
 
 if __name__ == "__main__": main()

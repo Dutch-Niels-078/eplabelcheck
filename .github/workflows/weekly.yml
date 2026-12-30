@@ -19,15 +19,13 @@ jobs:
       - run: python check.py
         env:
           EP_API_KEY: ${{ secrets.EP_API_KEY }}
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
       - run: |
           git config user.name github-actions
           git config user.email actions@github.com
-          git add results.json
-          git diff --cached --quiet || git commit -m "Nieuwe resultaten"
+          git add adressen.json
+          git diff --cached --quiet || git commit -m "Adressen bijgewerkt"
           git push
-      - run: mkdir site && cp index.html results.json site/
+      - run: mkdir site && cp -r index.html data site/
       - uses: actions/upload-pages-artifact@v3
         with: {path: site}
       - uses: actions/deploy-pages@v4
