@@ -1,8 +1,13 @@
 name: Energielabels
 on:
   workflow_dispatch:
+    inputs:
+      woonplaats:
+        description: "Woonplaats toevoegen (leeg = alleen verversen)"
+        required: false
   schedule:
     - cron: "0 7 * * 6"   # zaterdagochtend
+concurrency: energielabels
 permissions:
   contents: write
   pages: write
@@ -19,11 +24,12 @@ jobs:
       - run: python check.py
         env:
           EP_API_KEY: ${{ secrets.EP_API_KEY }}
+          WOONPLAATS: ${{ inputs.woonplaats }}
       - run: |
           git config user.name github-actions
           git config user.email actions@github.com
-          git add adressen.json
-          git diff --cached --quiet || git commit -m "Adressen bijgewerkt"
+          git add steden.json laatste-run.txt
+          git diff --cached --quiet || git commit -m "Run bijgewerkt"
           git push
       - run: mkdir site && cp -r index.html data site/
       - uses: actions/upload-pages-artifact@v3

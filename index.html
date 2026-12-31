@@ -50,7 +50,7 @@ function teken(){
 async function laad(){
   const nr=++beurt,naam=meta.plaatsen.find(p=>p.toLowerCase()===$("stad").value.trim().toLowerCase());
   if(!naam){huizen=[];zicht=[];$("lijst").replaceChildren();$("export").disabled=true;
-    $("status").textContent="Kies een woonplaats uit de lijst. Staat hij er niet bij, dan zijn er geen nieuwe labels.";return}
+    $("status").textContent="Kies een woonplaats uit de lijst. Staat je plaats er niet bij, vraag dan de beheerder om hem toe te voegen.";return}
   let data;
   try{const r=await fetch(`data/${slug(naam)}.json`,{cache:"no-cache"});if(!r.ok)throw 0;data=await r.json()}
   catch(e){if(nr===beurt){$("status").textContent="Laden mislukt. Probeer het opnieuw.";$("export").disabled=true;$("lijst").replaceChildren()}return}

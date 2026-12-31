@@ -1,6 +1,6 @@
 # eplabelcheck
 
-Nieuwe energielabels (afgelopen 30 dagen) van vrijstaande woningen, 2-onder-1-kap en hoekwoningen in heel Nederland.
+Nieuwe energielabels (afgelopen 30 dagen) van vrijstaande woningen, 2-onder-1-kap en hoekwoningen in de gekozen woonplaatsen (`steden.json`, begint met Dordrecht).
 Kies woonplaats, type en oppervlakte; exporteer als CSV. De gegevens worden elke zaterdag bijgewerkt.
 
 ## Instellen
@@ -8,3 +8,6 @@ Kies woonplaats, type en oppervlakte; exporteer als CSV. De gegevens worden elke
 2. Settings > Secrets and variables > Actions: `EP_API_KEY`.
 3. Settings > Pages > Source: **GitHub Actions**.
 4. Actions > Energielabels > Run workflow.
+
+## Woonplaats toevoegen
+Actions > Energielabels > Run workflow, en vul de woonplaats in. De run haalt meteen de afgelopen 30 dagen op.

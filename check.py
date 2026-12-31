@@ -1,12 +1,12 @@
-"""Maakt per woonplaats een lijst met nieuwe energielabels uit de openbare bestanden van EP-Online."""
+"""Maakt voor de gekozen woonplaatsen een lijst met nieuwe energielabels uit de openbare bestanden van EP-Online."""
 import json, os, re, sys, tempfile, time, zipfile, datetime as dt
 import urllib.request, urllib.parse, urllib.error
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor
 
 DAGEN = 30
 API = "https://public.ep-online.nl/api/v5/Mutatiebestand/DownloadInfo"
-CACHE, UIT = "adressen.json", "data"
+STEDEN, UIT = "steden.json", "data"
+PDOK = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?"
 
 def lokaal(tag): return tag.rsplit("}", 1)[-1]
 
@@ -59,19 +59,37 @@ def download(url, key):
     urllib.request.urlretrieve(info["downloadUrl"], pad)
     return pad
 
-def zoek(postcode):
-    """[straatnaam, woonplaats] via PDOK; None als de dienst niet antwoordt."""
-    url = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?" + urllib.parse.urlencode(
-        {"q": f"postcode:{postcode}", "fq": "type:postcode", "rows": 1})
+def pdok(q, filters, start=0, rows=100):
+    url = PDOK + urllib.parse.urlencode(
+        {"q": q, "fq": filters, "start": start, "rows": rows}, doseq=True)
     for poging in range(3):
         try:
             with urllib.request.urlopen(url, timeout=30) as res:
-                docs = json.load(res)["response"]["docs"]
-            d = docs[0] if docs else {}
-            return [d.get("straatnaam"), d.get("woonplaatsnaam")]
+                return json.load(res)["response"]
         except (OSError, ValueError, KeyError):
+            if poging == 2: raise
             time.sleep(2 ** poging)
-    return None
+
+def officiele_naam(invoer):
+    """De schrijfwijze van PDOK, of None als de woonplaats niet bestaat."""
+    for d in pdok(invoer, ["type:woonplaats"], rows=20)["docs"]:
+        if d.get("woonplaatsnaam", "").lower() == invoer.lower(): return d["woonplaatsnaam"]
+
+def postcodes(plaats, begin=""):
+    """{postcode: straatnaam} voor een woonplaats."""
+    filters = ["type:postcode", f'woonplaatsnaam:"{plaats}"']
+    if begin: filters.append(f"postcode:{begin}*")
+    res = pdok("*:*", filters)
+    totaal = res["numFound"]
+    if totaal > 10000 and len(begin) < 4:
+        # PDOK bladert niet verder dan 10.000: splits op het begin van de postcode.
+        uit = {}
+        for cijfer in "0123456789": uit.update(postcodes(plaats, begin + cijfer))
+        return uit
+    docs = res["docs"]
+    for start in range(100, totaal, 100):
+        docs += pdok("*:*", filters, start)["docs"]
+    return {d["postcode"]: d.get("straatnaam") for d in docs if d.get("postcode")}
 
 def slug(naam):
     return re.sub(r"[^a-z0-9]+", "-", naam.lower()).strip("-")
@@ -86,14 +104,30 @@ def item(r, straat):
 
 def main():
     key = os.environ.get("EP_API_KEY") or sys.exit("EP_API_KEY ontbreekt")
+    try:
+        with open(STEDEN, encoding="utf-8") as f: steden = json.load(f)
+    except FileNotFoundError: steden = ["Dordrecht"]
+    invoer = os.environ.get("WOONPLAATS", "").strip()
+    if invoer:
+        naam = officiele_naam(invoer) or sys.exit(f"Woonplaats niet gevonden: {invoer}")
+        if naam not in steden: steden.append(naam)
+
+    # Eerst de postcodes van de gekozen plaatsen, zodat de rest meteen afvalt.
+    adressen = {}
+    for plaats in steden:
+        gevonden_pc = postcodes(plaats) or sys.exit(f"Geen postcodes gevonden voor {plaats}")
+        print(f"{plaats}: {len(gevonden_pc)} postcodes")
+        for pc, straat in gevonden_pc.items(): adressen[pc] = (plaats, straat)
+
     vandaag = dt.date.today()
     vanaf = (vandaag - dt.timedelta(days=DAGEN)).strftime("%Y%m%d")
     gevonden = {}
+    def neem(pad):
+        for r in records(pad):
+            if r.get("Postcode") in adressen: verwerk(gevonden, r, vanaf)
+        os.remove(pad)
 
-    totaal = download(API + "?fileType=xml", key)
-    for r in records(totaal): verwerk(gevonden, r, vanaf)
-    os.remove(totaal)
-
+    neem(download(API + "?fileType=xml", key))
     dag = vandaag.replace(day=1)
     while dag <= vandaag:
         try:
@@ -102,40 +136,25 @@ def main():
             # Het bestand van vandaag kan nog ontbreken; oudere gaten zijn een fout.
             if dag == vandaag: break
             raise
-        for r in records(pad): verwerk(gevonden, r, vanaf)
-        os.remove(pad)
+        neem(pad)
         dag += dt.timedelta(days=1)
-    if not gevonden:
-        sys.exit("Geen enkele woning gevonden: controleer de veldnamen in het bestand.")
 
-    try:
-        with open(CACHE, encoding="utf-8") as f: cache = json.load(f)
-    except FileNotFoundError: cache = {}
-    nodig = sorted({r["Postcode"] for r in gevonden.values()} - cache.keys())
-    print(f"{len(gevonden)} woningen, {len(nodig)} postcodes opzoeken")
-    with ThreadPoolExecutor(8) as pool:
-        for pc, adres in zip(nodig, pool.map(zoek, nodig)):
-            if adres: cache[pc] = adres
-    with open(CACHE, "w", encoding="utf-8") as f:
-        json.dump(cache, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-
-    plaatsen, zonder = {}, 0
+    plaatsen = {plaats: [] for plaats in steden}
     for r in gevonden.values():
-        straat, plaats = cache.get(r["Postcode"]) or [None, None]
-        if plaats: plaatsen.setdefault(plaats, []).append(item(r, straat))
-        else: zonder += 1
-    print(f"{zonder} woningen zonder woonplaats overgeslagen")
-    if zonder > len(gevonden) * 0.2:
-        sys.exit("Te veel adressen niet gevonden bij PDOK; de oude lijst blijft staan.")
+        plaats, straat = adressen[r["Postcode"]]
+        plaatsen[plaats].append(item(r, straat))
 
     os.makedirs(UIT, exist_ok=True)
     for plaats, huizen in plaatsen.items():
         huizen.sort(key=lambda h: h["datum"], reverse=True)
+        print(f"{plaats}: {len(huizen)} woningen")
         with open(f"{UIT}/{slug(plaats)}.json", "w", encoding="utf-8") as f:
             json.dump(huizen, f, ensure_ascii=False)
     with open(f"{UIT}/index.json", "w", encoding="utf-8") as f:
         json.dump({"bijgewerkt": vandaag.isoformat(), "dagen": DAGEN,
                    "plaatsen": sorted(plaatsen)}, f, ensure_ascii=False)
-    print(f"{len(plaatsen)} woonplaatsen geschreven")
+    with open(STEDEN, "w", encoding="utf-8") as f:
+        json.dump(steden, f, ensure_ascii=False, indent=1)
+    with open("laatste-run.txt", "w") as f: f.write(vandaag.isoformat() + "\n")
 
 if __name__ == "__main__": main()
