@@ -127,17 +127,20 @@ def main():
             if r.get("Postcode") in adressen: verwerk(gevonden, r, vanaf)
         os.remove(pad)
 
-    neem(download(API + "?fileType=xml", key))
-    dag = vandaag.replace(day=1)
-    while dag <= vandaag:
+    # Alleen de dagbestanden (kleine mutaties), niet het landelijke totaalbestand.
+    gelezen, ontbreekt = 0, []
+    for terug in range(DAGEN, -1, -1):
+        dag = vandaag - dt.timedelta(days=terug)
         try:
             pad = download(f"{API}/{dag.isoformat()}", key)
-        except urllib.error.HTTPError:
-            # Het bestand van vandaag kan nog ontbreken; oudere gaten zijn een fout.
-            if dag == vandaag: break
-            raise
+        except urllib.error.HTTPError as e:
+            if e.code not in (400, 404): raise
+            ontbreekt.append(dag.isoformat())
+            continue
         neem(pad)
-        dag += dt.timedelta(days=1)
+        gelezen += 1
+    print(f"{gelezen} dagbestanden gelezen, niet beschikbaar: {', '.join(ontbreekt) or 'geen'}")
+    if not gelezen: sys.exit("Geen enkel dagbestand beschikbaar.")
 
     plaatsen = {plaats: [] for plaats in steden}
     for r in gevonden.values():
