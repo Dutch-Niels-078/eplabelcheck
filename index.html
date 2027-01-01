@@ -8,22 +8,40 @@
 body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--tx);font:16px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 32px}
 h1{font-size:28px;margin:20px 0 2px}p{color:var(--sub);margin:4px 0 14px}
 label{display:block;font-size:13px;color:var(--sub);margin-bottom:10px}
-input[type=text],input[type=number]{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:11px 12px;border:0;border-radius:10px;background:var(--card);color:var(--tx);font:inherit}
+input[type=text],input[type=number],input[type=password]{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:11px 12px;border:0;border-radius:10px;background:var(--card);color:var(--tx);font:inherit}
 .rij{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .rij label{margin:0;padding:8px 12px;border-radius:99px;background:var(--card);color:var(--tx);font-size:15px}
 button{border:0;border-radius:10px;padding:11px 16px;background:var(--acc);color:#fff;font:inherit;width:100%;margin-bottom:14px}
 button:disabled{opacity:.4}
 article{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px}
 article b{display:block}article span{display:block;color:var(--sub);font-size:14px;margin:2px 0 8px}
+[hidden]{display:none!important}
+summary{color:var(--acc);margin:18px 0 12px}
+.tweede{background:var(--card);color:var(--acc)}
 a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;font-size:13px}
 </style></head><body>
-<h1>Nieuwe energielabels</h1><p id="status">Laden…</p>
+<h1>Nieuwe energielabels</h1>
+<form id="slot">
+<label>Toegangscode<input type="password" id="code" autocomplete="current-password" required></label>
+<div class="rij"><label><input type="checkbox" id="onthoud"> Onthoud op dit apparaat</label></div>
+<button>Openen</button><p id="fout"></p>
+</form>
+<main id="app" hidden><p id="status">Laden…</p>
 <label>Woonplaats<input type="text" id="stad" list="steden" autocomplete="off" placeholder="Typ een plaats"></label>
 <datalist id="steden"></datalist>
 <div class="rij" id="types"></div>
 <label>Minimale oppervlakte (m²)<input type="number" id="m2" min="0" step="5" inputmode="numeric"></label>
 <button id="export" disabled>Exporteer als CSV</button>
 <div id="lijst"></div>
+<details><summary>Data verversen</summary>
+<label>Woonplaats toevoegen (leeg = alleen verversen)<input type="text" id="nieuw"></label>
+<label id="tokenveld">GitHub-token (eenmalig op dit apparaat)<input type="password" id="token" autocomplete="off"></label>
+<button id="start">Start workflow</button>
+<p id="run"></p>
+<button class="tweede" id="vergeet">Token wissen</button>
+</details>
+<button class="tweede" id="vergrendel">Vergrendelen</button>
+</main>
 <script>
 const $=id=>document.getElementById(id);
 const TYPES=["Vrijstaand","2-onder-1-kap","Hoekwoning"];
@@ -52,7 +70,7 @@ async function laad(){
   if(!naam){huizen=[];zicht=[];$("lijst").replaceChildren();$("export").disabled=true;
     $("status").textContent="Kies een woonplaats uit de lijst. Staat je plaats er niet bij, vraag dan de beheerder om hem toe te voegen.";return}
   let data;
-  try{const r=await fetch(`data/${slug(naam)}.json`,{cache:"no-cache"});if(!r.ok)throw 0;data=await r.json()}
+  try{data=await lees(`data/${slug(naam)}.json`)}
   catch(e){if(nr===beurt){$("status").textContent="Laden mislukt. Probeer het opnieuw.";$("export").disabled=true;$("lijst").replaceChildren()}return}
   if(nr!==beurt)return;
   plaats=naam;huizen=data;keuze.stad=naam;bewaar();teken();
@@ -74,8 +92,64 @@ $("types").append(...TYPES.map(t=>{const l=el("label"),c=el("input");c.type="che
 $("stad").value=keuze.stad;$("m2").value=keuze.m2;
 $("m2").oninput=()=>{keuze.m2=Math.max(0,Number($("m2").value)||0);bewaar();if(huizen.length)teken()};
 $("export").onclick=exporteer;
-fetch("data/index.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
-  meta=d;$("steden").append(...d.plaatsen.map(p=>{const o=el("option");o.value=p;return o}));
-  $("stad").oninput=laad;laad()})
-.catch(()=>$("status").textContent="Nog geen gegevens. Start eerst de workflow in GitHub.");
+const REPO="https://api.github.com/repos/Dutch-Niels-078/eplabelcheck/actions/workflows/weekly.yml";
+let code="",sleutels={};
+const bytes=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
+const opslag=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}return null};
+async function maakSleutel(zout){
+  const basis=await crypto.subtle.importKey("raw",new TextEncoder().encode(code),"PBKDF2",false,["deriveKey"]);
+  return sleutels[zout]||=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:bytes(zout),iterations:600000},basis,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+const open_=async p=>new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(p.iv)},await maakSleutel(p.zout),bytes(p.data)));
+async function lees(pad){
+  const r=await fetch(pad,{cache:"no-cache"});if(!r.ok)throw new Error("geen data");
+  return JSON.parse(await open_(await r.json()));
+}
+async function openen(){
+  $("fout").textContent="Bezig…";
+  try{meta=await lees("data/index.json")}
+  catch(e){$("fout").textContent=e.message==="geen data"?"Nog geen gegevens. Start eerst de workflow in GitHub.":"Onjuiste code.";return}
+  opslag("code",$("onthoud").checked?code:null);
+  $("slot").hidden=true;$("app").hidden=false;$("fout").textContent="";
+  $("steden").replaceChildren(...meta.plaatsen.map(p=>{const o=el("option");o.value=p;return o}));
+  $("tokenveld").hidden=!!opslag("token");
+  laad();
+}
+// Het token wordt versleuteld met de toegangscode bewaard.
+async function bewaarToken(t){
+  const zout=b64(crypto.getRandomValues(new Uint8Array(16))),iv=crypto.getRandomValues(new Uint8Array(12));
+  const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},await maakSleutel(zout),new TextEncoder().encode(t));
+  opslag("token",JSON.stringify({zout,iv:b64(iv),data:b64(data)}));
+}
+async function start(){
+  const meld=t=>$("run").textContent=t;
+  let token=$("token").value.trim();
+  if(!token){try{token=await open_(JSON.parse(opslag("token")))}catch(e){opslag("token",null);$("tokenveld").hidden=false;return meld("Vul je GitHub-token in.")}}
+  const api=(pad,extra={})=>fetch(REPO+pad,{...extra,cache:"no-store",headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json"}});
+  $("start").disabled=true;meld("Starten…");
+  try{
+    const sinds=Date.now()-60000;
+    const r=await api("/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{woonplaats:$("nieuw").value.trim()}})});
+    if(!r.ok)throw new Error(r.status===401?"Token ongeldig of verlopen.":[403,404].includes(r.status)?"Token heeft geen toegang (Actions: Read and write).":`GitHub gaf fout ${r.status}.`);
+    await bewaarToken(token);$("token").value="";$("tokenveld").hidden=true;
+    meld("Gestart. Dit duurt een paar minuten.");
+    for(let i=0;i<80;i++){
+      await new Promise(k=>setTimeout(k,15000));
+      const run=(await (await api("/runs?event=workflow_dispatch&per_page=1")).json()).workflow_runs?.[0];
+      if(run&&Date.parse(run.created_at)>=sinds&&run.status==="completed"){
+        if(run.conclusion!=="success")throw new Error("De run is mislukt. Bekijk de log in GitHub.");
+        meld("Klaar. Pagina wordt ververst…");setTimeout(()=>location.reload(),5000);return}
+    }
+    meld("Duurt langer dan verwacht. Open de app later opnieuw.");
+  }catch(e){meld(e.message)}
+  finally{$("start").disabled=false}
+}
+$("slot").onsubmit=e=>{e.preventDefault();code=$("code").value;sleutels={};openen()};
+$("start").onclick=start;
+$("vergeet").onclick=()=>{opslag("token",null);$("tokenveld").hidden=false;$("run").textContent="Token gewist."};
+$("vergrendel").onclick=()=>{opslag("code",null);location.reload()};
+$("stad").oninput=laad;
+code=opslag("code")||"";
+if(code){$("onthoud").checked=true;openen()}
 </script></body></html>
