@@ -52,9 +52,19 @@ def verwerk(gevonden, r, vanaf):
     else: gevonden[k] = r
 
 def download(url, key):
-    req = urllib.request.Request(url, headers={"Authorization": key})
-    with urllib.request.urlopen(req, timeout=120) as res:
-        info = json.load(res)
+    # De handleiding noemt de kale key; lukt dat niet, dan proberen we ook "Bearer".
+    for voorvoegsel in ("", "Bearer "):
+        req = urllib.request.Request(url, headers={"Authorization": voorvoegsel + key})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as res:
+                info = json.load(res)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 401 or voorvoegsel:
+                if e.code == 401:
+                    print(f"Lengte van de key: {len(key)} tekens")
+                    print("Antwoord van EP-Online:", e.read(300).decode(errors="replace"))
+                raise
     pad = os.path.join(tempfile.gettempdir(), os.path.basename(info["bestandsnaam"]))
     urllib.request.urlretrieve(info["downloadUrl"], pad)
     return pad
@@ -103,7 +113,7 @@ def item(r, straat):
             "label": r.get("Energieklasse", "?"), "datum": f"{d[:4]}-{d[4:6]}-{d[6:]}"}
 
 def main():
-    key = os.environ.get("EP_API_KEY", "").strip().strip("\"'") or sys.exit("EP_API_KEY ontbreekt")
+    key = "".join(os.environ.get("EP_API_KEY", "").split()).strip("\"'").removeprefix("Bearer") or sys.exit("EP_API_KEY ontbreekt")
     try:
         with open(STEDEN, encoding="utf-8") as f: steden = json.load(f)
     except FileNotFoundError: steden = ["Dordrecht"]
