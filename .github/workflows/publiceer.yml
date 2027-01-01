@@ -1,0 +1,25 @@
+name: App publiceren
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [index.html]
+concurrency: energielabels
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publiceer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - run: python3 publiceer.py "https://dutch-niels-078.github.io/eplabelcheck/"
+      - run: mkdir site && cp -r index.html data site/
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: site}
+      - uses: actions/deploy-pages@v4
