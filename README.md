@@ -5,7 +5,7 @@ Kies woonplaats, type en oppervlakte; exporteer als CSV. De gegevens worden elke
 
 ## Instellen
 1. API-key aanvragen: https://apikey.ep-online.nl/
-2. Settings > Secrets and variables > Actions: `EP_API_KEY` en `APP_CODE` (toegangscode van de app, minimaal 10 tekens).
+2. Settings > Secrets and variables > Actions: `EP_API_KEY`.
 3. Settings > Pages > Source: **GitHub Actions**.
 4. Actions > Energielabels > Run workflow.
 
