@@ -103,7 +103,7 @@ def item(r, straat):
             "label": r.get("Energieklasse", "?"), "datum": f"{d[:4]}-{d[4:6]}-{d[6:]}"}
 
 def main():
-    key = os.environ.get("EP_API_KEY") or sys.exit("EP_API_KEY ontbreekt")
+    key = os.environ.get("EP_API_KEY", "").strip().strip("\"'") or sys.exit("EP_API_KEY ontbreekt")
     try:
         with open(STEDEN, encoding="utf-8") as f: steden = json.load(f)
     except FileNotFoundError: steden = ["Dordrecht"]
@@ -134,6 +134,8 @@ def main():
         try:
             pad = download(f"{API}/{dag.isoformat()}", key)
         except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                sys.exit("EP-Online weigert de API-key. Controleer het secret EP_API_KEY.")
             if e.code not in (400, 404): raise
             ontbreekt.append(dag.isoformat())
             continue
