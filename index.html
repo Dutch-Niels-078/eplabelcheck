@@ -10,7 +10,7 @@
 body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--tx);font:16px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 32px}
 h1{font-size:28px;margin:20px 0 2px}p{color:var(--sub);margin:4px 0 14px}
 label{display:block;font-size:13px;color:var(--sub);margin-bottom:10px}
-input[type=text],input[type=number],input[type=password]{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:11px 12px;border:0;border-radius:10px;background:var(--card);color:var(--tx);font:inherit}
+select,input[type=text],input[type=number],input[type=password]{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:11px 12px;border:0;border-radius:10px;background:var(--card);color:var(--tx);font:inherit}
 .rij{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .rij label{margin:0;padding:8px 12px;border-radius:99px;background:var(--card);color:var(--tx);font-size:15px}
 button{border:0;border-radius:10px;padding:11px 16px;background:var(--acc);color:#fff;font:inherit;width:100%;margin-bottom:14px}
@@ -23,6 +23,7 @@ summary{color:var(--acc);margin:18px 0 12px}
 #kaart{height:65vh;border-radius:14px;margin-bottom:10px;z-index:0}
 .knoppen{display:flex;gap:8px}.knoppen button{background:var(--card);color:var(--acc)}.knoppen button[aria-pressed=true]{background:var(--acc);color:#fff}
 .leaflet-popup-content a{color:#0066d6}
+h2{font-size:18px;margin:20px 0 8px}h2 small{color:var(--sub);font-weight:400}
 a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;font-size:13px}
 </style></head><body>
 <h1>Nieuwe energielabels</h1>
@@ -31,6 +32,7 @@ a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;fo
 <datalist id="steden"></datalist>
 <div class="rij" id="types"></div>
 <label>Minimale oppervlakte (m²)<input type="number" id="m2" min="0" step="5" inputmode="numeric"></label>
+<label>Wijk<select id="wijk"><option value="">Alle wijken</option></select></label>
 <button id="export" disabled>Exporteer als CSV</button>
 <div class="knoppen"><button id="toonlijst">Lijst</button><button id="toonkaart">Kaart</button></div>
 <div id="kaart" hidden></div>
@@ -80,7 +82,15 @@ function tekenKaart(){
   if(met.length)kaart.fitBounds(met.map(h=>h.punt),{padding:[30,30],maxZoom:16});
 }
 function teken(){
-  zicht=huizen.filter(h=>keuze.types.includes(h.soort)&&h.m2>=keuze.m2);
+  const passend=huizen.filter(h=>keuze.types.includes(h.soort)&&h.m2>=keuze.m2);
+  const wijkVan=h=>h.wijk||"Wijk onbekend";
+  const telling={};passend.forEach(h=>telling[wijkVan(h)]=(telling[wijkVan(h)]||0)+1);
+  const wijken=[...new Set(huizen.map(wijkVan))].sort((a,b)=>a.localeCompare(b,"nl"));
+  const gekozen=wijken.includes(keuze.wijk)?keuze.wijk:"";
+  $("wijk").replaceChildren(...["",...wijken].map(w=>{const o=el("option",w?`${w} (${telling[w]||0})`:"Alle wijken");o.value=w;return o}));
+  $("wijk").value=gekozen;
+  // Gesorteerd per wijk, daarbinnen nieuwste eerst.
+  zicht=passend.filter(h=>!gekozen||wijkVan(h)===gekozen).sort((a,b)=>wijkVan(a).localeCompare(wijkVan(b),"nl")||b.datum.localeCompare(a.datum));
   const week=new Date(meta.bijgewerkt)-7*864e5;
   $("status").textContent=`${zicht.length} woningen in ${plaats}, afgelopen ${meta.dagen} dagen · bijgewerkt ${meta.bijgewerkt}`+(meta.ontbreekt?` · ${meta.ontbreekt} dag(en) niet geleverd door EP-Online`:"");
   $("export").disabled=!zicht.length;
@@ -89,6 +99,9 @@ function teken(){
     a.append(el("b",`${h.straat} ${h.nr}`),el("span",`${h.soort} · ${h.m2} m² · label ${h.label} · ${new Date(h.datum).toLocaleDateString("nl-NL",{day:"numeric",month:"short"})}`),link);
     if(new Date(h.datum)>=week)a.querySelector("b").append(" ",el("em","Nieuw"));
     return a}));
+  let vorige;
+  [...$("lijst").children].forEach((a,i)=>{const w=wijkVan(zicht[i]);if(w===vorige)return;vorige=w;
+    const kop=el("h2",w+" ");kop.append(el("small",`(${zicht.filter(h=>wijkVan(h)===w).length})`));a.before(kop)});
   if(!zicht.length)$("lijst").append(el("p","Geen woningen met deze keuze."));
   tekenKaart();
 }
@@ -104,8 +117,8 @@ async function laad(){
 }
 async function exporteer(){
   const cel=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
-  const rijen=[["Straat","Huisnummer","Postcode","Woonplaats","Type","m2","Label","Geregistreerd","Google Maps","Street View"],
-    ...zicht.map(h=>[h.straat,h.nr,h.postcode,plaats,h.soort,h.m2,h.label,h.datum,maps(h),straatbeeld(h)])];
+  const rijen=[["Straat","Huisnummer","Postcode","Woonplaats","Wijk","Type","m2","Label","Geregistreerd","Google Maps","Street View"],
+    ...zicht.map(h=>[h.straat,h.nr,h.postcode,plaats,h.wijk||"",h.soort,h.m2,h.label,h.datum,maps(h),straatbeeld(h)])];
   const naam=`energielabels-${slug(plaats)}-${meta.bijgewerkt}.csv`;
   const bestand=new File(["\ufeff"+rijen.map(r=>r.map(cel).join(";")).join("\r\n")],naam,{type:"text/csv"});
   if(/iPhone|iPad/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[bestand]})){
@@ -157,6 +170,7 @@ async function start(){
   finally{$("start").disabled=false}
 }
 $("start").onclick=start;
+$("wijk").onchange=()=>{keuze.wijk=$("wijk").value;bewaar();teken()};
 $("toonlijst").onclick=()=>{keuze.weergave="lijst";bewaar();tekenKaart()};
 $("toonkaart").onclick=()=>{keuze.weergave="kaart";bewaar();tekenKaart()};
 $("vergeet").onclick=()=>{opslag("github-token",null);$("tokenveld").hidden=false;$("run").textContent="Token gewist."};

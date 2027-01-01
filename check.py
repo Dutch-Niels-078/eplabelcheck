@@ -182,7 +182,8 @@ def main():
     for r in gevonden.values():
         plaats, straat = adressen[r["Postcode"]]
         adres = adresgegevens(r)
-        plaatsen[plaats].append({**item(r, straat), "punt": punt(adres)})
+        plaatsen[plaats].append({**item(r, straat), "punt": punt(adres),
+                                 "wijk": adres.get("wijknaam") or "Wijk onbekend"})
 
     os.makedirs(UIT, exist_ok=True)
     for plaats, huizen in plaatsen.items():
