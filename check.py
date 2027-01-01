@@ -81,6 +81,23 @@ def pdok(q, filters, start=0, rows=100):
             if poging == 2: raise
             time.sleep(2 ** poging)
 
+def adresgegevens(r):
+    """Het PDOK-adres bij een label (voor de plek op de kaart); {} als het niet lukt."""
+    nr = r.get("Huisnummer", "")
+    try:
+        docs = pdok("*:*", ["type:adres", f"postcode:{r['Postcode']}", f"huisnummer:{nr}"])["docs"]
+    except (OSError, ValueError, KeyError):
+        return {}
+    wil = (r.get("Huisletter", "").upper(), r.get("Huisnummertoevoeging", "").upper())
+    for d in docs:
+        if (d.get("huisletter", "").upper(), d.get("huisnummertoevoeging", "").upper()) == wil: return d
+    return docs[0] if docs else {}
+
+def punt(adres):
+    """[breedte, lengte] uit 'POINT(lengte breedte)'."""
+    m = re.match(r"POINT\(([\d.]+) ([\d.]+)\)", adres.get("centroide_ll", ""))
+    return [float(m[2]), float(m[1])] if m else None
+
 def officiele_naam(invoer):
     """De schrijfwijze van PDOK, of None als de woonplaats niet bestaat."""
     for d in pdok(invoer, ["type:woonplaats"], rows=20)["docs"]:
@@ -164,7 +181,8 @@ def main():
     plaatsen = {plaats: [] for plaats in steden}
     for r in gevonden.values():
         plaats, straat = adressen[r["Postcode"]]
-        plaatsen[plaats].append(item(r, straat))
+        adres = adresgegevens(r)
+        plaatsen[plaats].append({**item(r, straat), "punt": punt(adres)})
 
     os.makedirs(UIT, exist_ok=True)
     for plaats, huizen in plaatsen.items():

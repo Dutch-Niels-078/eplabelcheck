@@ -2,6 +2,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Labels">
 <title>Nieuwe energielabels</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--tx:#111;--sub:#6d6d72;--acc:#0066d6}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sub:#98989f;--acc:#409cff}}
@@ -18,6 +20,9 @@ article b{display:block}article span{display:block;color:var(--sub);font-size:14
 [hidden]{display:none!important}
 summary{color:var(--acc);margin:18px 0 12px}
 .tweede{background:var(--card);color:var(--acc)}
+#kaart{height:65vh;border-radius:14px;margin-bottom:10px;z-index:0}
+.knoppen{display:flex;gap:8px}.knoppen button{background:var(--card);color:var(--acc)}.knoppen button[aria-pressed=true]{background:var(--acc);color:#fff}
+.leaflet-popup-content a{color:#0066d6}
 a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;font-size:13px}
 </style></head><body>
 <h1>Nieuwe energielabels</h1>
@@ -27,6 +32,8 @@ a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;fo
 <div class="rij" id="types"></div>
 <label>Minimale oppervlakte (m²)<input type="number" id="m2" min="0" step="5" inputmode="numeric"></label>
 <button id="export" disabled>Exporteer als CSV</button>
+<div class="knoppen"><button id="toonlijst">Lijst</button><button id="toonkaart">Kaart</button></div>
+<div id="kaart" hidden></div>
 <div id="lijst"></div>
 <details><summary>Data verversen</summary>
 <label>Woonplaats toevoegen (leeg = alleen verversen)<input type="text" id="nieuw"></label>
@@ -46,6 +53,25 @@ try{Object.assign(keuze,JSON.parse(localStorage.getItem("keuze"))||{})}catch(e){
 let meta,huizen=[],zicht=[],plaats="",beurt=0;
 const bewaar=()=>{try{localStorage.setItem("keuze",JSON.stringify(keuze))}catch(e){}};
 const maps=h=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(`${h.straat} ${h.nr}, ${h.postcode} ${plaats}`);
+let kaart,spelden;
+function tekenKaart(){
+  const aan=keuze.weergave==="kaart"&&!!window.L;
+  $("kaart").hidden=!aan;$("lijst").hidden=aan;
+  $("toonlijst").setAttribute("aria-pressed",!aan);$("toonkaart").setAttribute("aria-pressed",aan);
+  if(!aan)return;
+  if(!kaart){
+    kaart=L.map("kaart").setView([52.1,5.3],7);
+    L.tileLayer("https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png",{maxZoom:19,attribution:"Kaartgegevens &copy; Kadaster"}).addTo(kaart);
+    spelden=L.layerGroup().addTo(kaart);
+  }
+  kaart.invalidateSize();spelden.clearLayers();
+  const met=zicht.filter(h=>h.punt);
+  met.forEach(h=>{
+    const p=el("div"),link=el("a","Bekijk op Google Maps");link.href=maps(h);link.target="_blank";link.rel="noopener";
+    p.append(el("b",`${h.straat} ${h.nr}`),el("br"),`${h.soort} · ${h.m2} m² · label ${h.label}`,el("br"),link);
+    L.circleMarker(h.punt,{radius:9,weight:2,color:"#fff",fillColor:"#0066d6",fillOpacity:1}).bindPopup(p).addTo(spelden)});
+  if(met.length)kaart.fitBounds(met.map(h=>h.punt),{padding:[30,30],maxZoom:16});
+}
 function teken(){
   zicht=huizen.filter(h=>keuze.types.includes(h.soort)&&h.m2>=keuze.m2);
   const week=new Date(meta.bijgewerkt)-7*864e5;
@@ -58,6 +84,7 @@ function teken(){
     if(new Date(h.datum)>=week)a.querySelector("b").append(" ",el("em","Nieuw"));
     return a}));
   if(!zicht.length)$("lijst").append(el("p","Geen woningen met deze keuze."));
+  tekenKaart();
 }
 async function laad(){
   const nr=++beurt,naam=meta.plaatsen.find(p=>p.toLowerCase()===$("stad").value.trim().toLowerCase());
@@ -124,6 +151,8 @@ async function start(){
   finally{$("start").disabled=false}
 }
 $("start").onclick=start;
+$("toonlijst").onclick=()=>{keuze.weergave="lijst";bewaar();tekenKaart()};
+$("toonkaart").onclick=()=>{keuze.weergave="kaart";bewaar();tekenKaart()};
 $("vergeet").onclick=()=>{opslag("github-token",null);$("tokenveld").hidden=false;$("run").textContent="Token gewist."};
 opslag("code",null);opslag("token",null);
 $("stad").oninput=laad;
