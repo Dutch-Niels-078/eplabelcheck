@@ -18,9 +18,16 @@ if code == 200:
             for m, o in ops.items():
                 print(m, pad, [(p["name"], p["in"], p.get("schema")) for p in o.get("parameters", [])])
 
-d = dt.date.today() - dt.timedelta(days=2)
+import time, zipfile, io
 p = "/api/v5/Mutatiebestand/DownloadInfo"
-for pad in (p + "?fileType=xml", f"{p}/{d:%Y-%m-%d}", f"{p}/{d:%Y%m%d}", f"{p}?datum={d}", f"{p}/{d}?fileType=xml"):
-    code, body = toon(pad)
-    uit = json.loads(body).get("bestandsnaam") if code == 200 else body[:300].decode(errors="replace")
-    print(pad, "->", code, uit, flush=True)
+for terug in (1, 2, 3, 5, 7, 10, 14, 20, 25, 30):
+    d = dt.date.today() - dt.timedelta(days=terug)
+    t = time.time()
+    code, body = toon(f"{p}/{d}")
+    uit = body[:250].decode(errors="replace")
+    if code == 200:
+        info = json.loads(body)
+        with urllib.request.urlopen(info["downloadUrl"], timeout=60) as r: data = r.read()
+        z = zipfile.ZipFile(io.BytesIO(data))
+        uit = f"{len(data)//1024} kB, " + ", ".join(f"{i.filename} {i.file_size//1024} kB" for i in z.infolist())
+    print(d, code, f"{time.time()-t:.1f}s", uit, flush=True)
