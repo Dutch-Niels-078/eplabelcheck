@@ -141,18 +141,25 @@ def main():
     gelezen, ontbreekt = 0, []
     for terug in range(DAGEN, -1, -1):
         dag = vandaag - dt.timedelta(days=terug)
-        try:
-            pad = download(f"{API}/{dag.isoformat()}", key)
-        except urllib.error.HTTPError as e:
-            if e.code in (401, 403):
-                sys.exit("EP-Online weigert de API-key. Controleer het secret EP_API_KEY.")
-            if e.code not in (400, 404): raise
+        pad = None
+        for poging in range(3):
+            try:
+                pad = download(f"{API}/{dag.isoformat()}", key)
+                break
+            except urllib.error.HTTPError as e:
+                if e.code in (401, 403):
+                    sys.exit("EP-Online weigert de API-key. Controleer het secret EP_API_KEY.")
+                print(f"Dagbestand {dag}: fout {e.code}", flush=True)
+                if e.code < 500: break
+                time.sleep(2 ** poging)
+        if not pad:
             ontbreekt.append(dag.isoformat())
             continue
         neem(pad)
         gelezen += 1
     print(f"{gelezen} dagbestanden gelezen, niet beschikbaar: {', '.join(ontbreekt) or 'geen'}")
-    if not gelezen: sys.exit("Geen enkel dagbestand beschikbaar.")
+    if gelezen < DAGEN // 2:
+        sys.exit("Te weinig dagbestanden beschikbaar; de oude lijst blijft staan.")
 
     plaatsen = {plaats: [] for plaats in steden}
     for r in gevonden.values():
