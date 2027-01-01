@@ -20,7 +20,7 @@ jobs:
       name: github-pages
     steps:
       - uses: actions/checkout@v4
-        with: {ref: main}
+        with: {ref: main, fetch-depth: 0}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: python -u check.py
@@ -32,6 +32,7 @@ jobs:
           git config user.email actions@github.com
           git add steden.json laatste-run.txt
           git diff --cached --quiet || git commit -m "Run bijgewerkt"
+          git pull --rebase
           git push
       - run: mkdir site && cp -r index.html data site/
       - uses: actions/upload-pages-artifact@v3
