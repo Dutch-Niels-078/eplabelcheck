@@ -25,7 +25,7 @@ def sleutel(r):
         ("Postcode", "Huisnummer", "Huisletter", "Huisnummertoevoeging", "Detailaanduiding"))
 
 def past(r, vanaf):
-    try: float(r.get("Gebruiksoppervlakte_thermische_zone", ""))
+    try: float(r.get("GebruiksoppervlakteThermischeZone", ""))
     except ValueError: return False
     return bool(r.get("Postcode")) and soort(r) is not None and r.get("Registratiedatum", "") >= vanaf
 
@@ -110,7 +110,7 @@ def item(r, straat):
     if r.get("Huisnummertoevoeging"): nr += "-" + r["Huisnummertoevoeging"]
     d = r["Registratiedatum"]
     return {"straat": straat or r["Postcode"], "nr": nr, "postcode": r["Postcode"],
-            "soort": soort(r), "m2": round(float(r["Gebruiksoppervlakte_thermische_zone"])),
+            "soort": soort(r), "m2": round(float(r["GebruiksoppervlakteThermischeZone"])),
             "label": r.get("Energieklasse", "?"), "datum": f"{d[:4]}-{d[4:6]}-{d[6:]}"}
 
 def main():
