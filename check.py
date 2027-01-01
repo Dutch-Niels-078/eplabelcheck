@@ -1,5 +1,5 @@
 """Maakt voor de gekozen woonplaatsen een lijst met nieuwe energielabels uit de openbare bestanden van EP-Online."""
-import json, os, re, sys, tempfile, time, zipfile, datetime as dt
+import json, os, re, shutil, sys, tempfile, time, zipfile, datetime as dt
 import urllib.request, urllib.parse, urllib.error
 import xml.etree.ElementTree as ET
 
@@ -66,7 +66,8 @@ def download(url, key):
                     print("Antwoord van EP-Online:", e.read(300).decode(errors="replace"))
                 raise
     pad = os.path.join(tempfile.gettempdir(), os.path.basename(info["bestandsnaam"]))
-    urllib.request.urlretrieve(info["downloadUrl"], pad)
+    with urllib.request.urlopen(info["downloadUrl"], timeout=120) as res, open(pad, "wb") as f:
+        shutil.copyfileobj(res, f, 1 << 20)
     return pad
 
 def pdok(q, filters, start=0, rows=100):
@@ -137,29 +138,28 @@ def main():
             if r.get("Postcode") in adressen: verwerk(gevonden, r, vanaf)
         os.remove(pad)
 
-    # Alleen de dagbestanden (kleine mutaties), niet het landelijke totaalbestand.
-    gelezen, ontbreekt = 0, []
-    for terug in range(DAGEN, -1, -1):
-        dag = vandaag - dt.timedelta(days=terug)
-        pad = None
-        for poging in range(3):
-            try:
-                pad = download(f"{API}/{dag.isoformat()}", key)
-                break
-            except urllib.error.HTTPError as e:
-                if e.code in (401, 403):
-                    sys.exit("EP-Online weigert de API-key. Controleer het secret EP_API_KEY.")
-                print(f"Dagbestand {dag}: fout {e.code}", flush=True)
-                if e.code < 500: break
-                time.sleep(2 ** poging)
-        if not pad:
-            ontbreekt.append(dag.isoformat())
-            continue
-        neem(pad)
-        gelezen += 1
-    print(f"{gelezen} dagbestanden gelezen, niet beschikbaar: {', '.join(ontbreekt) or 'geen'}")
-    if gelezen < DAGEN // 2:
-        sys.exit("Te weinig dagbestanden beschikbaar; de oude lijst blijft staan.")
+    # Het totaalbestand van de 1e van de maand, aangevuld met de dagbestanden daarna.
+    print("Totaalbestand downloaden...", flush=True)
+    totaal = download(API + "?fileType=xml", key)
+    print(f"{os.path.getsize(totaal) >> 20} MB binnen, nu filteren...", flush=True)
+    aantal = 0
+    for r in records(totaal):
+        aantal += 1
+        if r.get("Postcode") in adressen: verwerk(gevonden, r, vanaf)
+    os.remove(totaal)
+    print(f"{aantal} labels gelezen", flush=True)
+    if not aantal: sys.exit("Geen labels in het totaalbestand: de opbouw is anders dan verwacht.")
+
+    ontbreekt = []
+    dag = vandaag.replace(day=1)
+    while dag <= vandaag:
+        try:
+            neem(download(f"{API}/{dag.isoformat()}", key))
+            print(f"Dagbestand {dag} verwerkt", flush=True)
+        except (urllib.error.URLError, TimeoutError) as e:
+            print(f"Dagbestand {dag} niet beschikbaar: {e}", flush=True)
+            if dag < vandaag: ontbreekt.append(dag.isoformat())
+        dag += dt.timedelta(days=1)
 
     plaatsen = {plaats: [] for plaats in steden}
     for r in gevonden.values():
@@ -174,7 +174,7 @@ def main():
             json.dump(huizen, f, ensure_ascii=False)
     with open(f"{UIT}/index.json", "w", encoding="utf-8") as f:
         json.dump({"bijgewerkt": vandaag.isoformat(), "dagen": DAGEN,
-                   "plaatsen": sorted(plaatsen)}, f, ensure_ascii=False)
+                   "plaatsen": sorted(plaatsen), "ontbreekt": len(ontbreekt)}, f, ensure_ascii=False)
     with open(STEDEN, "w", encoding="utf-8") as f:
         json.dump(steden, f, ensure_ascii=False, indent=1)
     with open("laatste-run.txt", "w") as f: f.write(vandaag.isoformat() + "\n")

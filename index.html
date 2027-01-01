@@ -55,7 +55,7 @@ const maps=h=>"https://www.google.com/maps/search/?api=1&query="+encodeURICompon
 function teken(){
   zicht=huizen.filter(h=>keuze.types.includes(h.soort)&&h.m2>=keuze.m2);
   const week=new Date(meta.bijgewerkt)-7*864e5;
-  $("status").textContent=`${zicht.length} woningen in ${plaats}, afgelopen ${meta.dagen} dagen · bijgewerkt ${meta.bijgewerkt}`;
+  $("status").textContent=`${zicht.length} woningen in ${plaats}, afgelopen ${meta.dagen} dagen · bijgewerkt ${meta.bijgewerkt}`+(meta.ontbreekt?` · ${meta.ontbreekt} dag(en) niet geleverd door EP-Online`:"");
   $("export").disabled=!zicht.length;
   $("lijst").replaceChildren(...zicht.map(h=>{
     const a=el("article"),link=el("a","Bekijk op Google Maps");
