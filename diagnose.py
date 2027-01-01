@@ -20,14 +20,18 @@ if code == 200:
 
 import time, zipfile, io
 p = "/api/v5/Mutatiebestand/DownloadInfo"
-for terug in (1, 2, 3, 5, 7, 10, 14, 20, 25, 30):
+for terug in (1, 2, 2, 3, 7, 14, 25):
     d = dt.date.today() - dt.timedelta(days=terug)
     t = time.time()
     code, body = toon(f"{p}/{d}")
-    uit = body[:250].decode(errors="replace")
-    if code == 200:
-        info = json.loads(body)
-        with urllib.request.urlopen(info["downloadUrl"], timeout=60) as r: data = r.read()
-        z = zipfile.ZipFile(io.BytesIO(data))
-        uit = f"{len(data)//1024} kB, " + ", ".join(f"{i.filename} {i.file_size//1024} kB" for i in z.infolist())
-    print(d, code, f"{time.time()-t:.1f}s", uit, flush=True)
+    print(d, "info", code, f"{time.time()-t:.1f}s", "" if code == 200 else body[:250].decode(errors="replace"), flush=True)
+    if code != 200: continue
+    t = time.time()
+    try:
+        with urllib.request.urlopen(json.loads(body)["downloadUrl"], timeout=60) as r: data = r.read()
+        print(d, "download 200", f"{time.time()-t:.1f}s", len(data) // 1024, "kB", flush=True)
+    except urllib.error.HTTPError as e:
+        print(d, "download", e.code, f"{time.time()-t:.1f}s", e.read(300).decode(errors="replace"), flush=True)
+    except OSError as e:
+        print(d, "download mislukt", f"{time.time()-t:.1f}s", e, flush=True)
+    time.sleep(10)
