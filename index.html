@@ -54,6 +54,13 @@ let meta,huizen=[],zicht=[],plaats="",beurt=0;
 const bewaar=()=>{try{localStorage.setItem("keuze",JSON.stringify(keuze))}catch(e){}};
 const maps=h=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(`${h.straat} ${h.nr}, ${h.postcode} ${plaats}`);
 let kaart,spelden;
+const straatbeeld=h=>h.punt?`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${h.punt[0]},${h.punt[1]}`:"";
+function linkjes(h){
+  const d=el("div");
+  [["Street View",straatbeeld(h)],["Google Maps",maps(h)]].filter(x=>x[1]).forEach(([t,u],i)=>{
+    const a=el("a",t);a.href=u;a.target="_blank";a.rel="noopener";if(i)d.append(" · ");d.append(a)});
+  return d;
+}
 function tekenKaart(){
   const aan=keuze.weergave==="kaart"&&!!window.L;
   $("kaart").hidden=!aan;$("lijst").hidden=aan;
@@ -67,7 +74,7 @@ function tekenKaart(){
   kaart.invalidateSize();spelden.clearLayers();
   const met=zicht.filter(h=>h.punt);
   met.forEach(h=>{
-    const p=el("div"),link=el("a","Bekijk op Google Maps");link.href=maps(h);link.target="_blank";link.rel="noopener";
+    const p=el("div"),link=linkjes(h);
     p.append(el("b",`${h.straat} ${h.nr}`),el("br"),`${h.soort} · ${h.m2} m² · label ${h.label}`,el("br"),link);
     L.circleMarker(h.punt,{radius:9,weight:2,color:"#fff",fillColor:"#0066d6",fillOpacity:1}).bindPopup(p).addTo(spelden)});
   if(met.length)kaart.fitBounds(met.map(h=>h.punt),{padding:[30,30],maxZoom:16});
@@ -78,8 +85,7 @@ function teken(){
   $("status").textContent=`${zicht.length} woningen in ${plaats}, afgelopen ${meta.dagen} dagen · bijgewerkt ${meta.bijgewerkt}`+(meta.ontbreekt?` · ${meta.ontbreekt} dag(en) niet geleverd door EP-Online`:"");
   $("export").disabled=!zicht.length;
   $("lijst").replaceChildren(...zicht.map(h=>{
-    const a=el("article"),link=el("a","Bekijk op Google Maps");
-    link.href=maps(h);link.target="_blank";link.rel="noopener";
+    const a=el("article"),link=linkjes(h);
     a.append(el("b",`${h.straat} ${h.nr}`),el("span",`${h.soort} · ${h.m2} m² · label ${h.label} · ${new Date(h.datum).toLocaleDateString("nl-NL",{day:"numeric",month:"short"})}`),link);
     if(new Date(h.datum)>=week)a.querySelector("b").append(" ",el("em","Nieuw"));
     return a}));
@@ -98,8 +104,8 @@ async function laad(){
 }
 async function exporteer(){
   const cel=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
-  const rijen=[["Straat","Huisnummer","Postcode","Woonplaats","Type","m2","Label","Geregistreerd","Google Maps"],
-    ...zicht.map(h=>[h.straat,h.nr,h.postcode,plaats,h.soort,h.m2,h.label,h.datum,maps(h)])];
+  const rijen=[["Straat","Huisnummer","Postcode","Woonplaats","Type","m2","Label","Geregistreerd","Google Maps","Street View"],
+    ...zicht.map(h=>[h.straat,h.nr,h.postcode,plaats,h.soort,h.m2,h.label,h.datum,maps(h),straatbeeld(h)])];
   const naam=`energielabels-${slug(plaats)}-${meta.bijgewerkt}.csv`;
   const bestand=new File(["\ufeff"+rijen.map(r=>r.map(cel).join(";")).join("\r\n")],naam,{type:"text/csv"});
   if(/iPhone|iPad/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[bestand]})){
