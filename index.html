@@ -2,63 +2,96 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Labels">
 <title>Nieuwe energielabels</title>
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
-:root{--bg:#f2f2f7;--card:#fff;--tx:#111;--sub:#6d6d72;--acc:#0066d6}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sub:#98989f;--acc:#409cff}}
-body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--tx);font:16px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 32px}
-h1{font-size:28px;margin:20px 0 2px}p{color:var(--sub);margin:4px 0 14px}
-label{display:block;font-size:13px;color:var(--sub);margin-bottom:10px}
-select,input[type=text],input[type=number],input[type=password]{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:11px 12px;border:0;border-radius:10px;background:var(--card);color:var(--tx);font:inherit}
-.rij{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.rij label{margin:0;padding:8px 12px;border-radius:99px;background:var(--card);color:var(--tx);font-size:15px}
-button{border:0;border-radius:10px;padding:11px 16px;background:var(--acc);color:#fff;font:inherit;width:100%;margin-bottom:14px}
+:root{--bg:#f4f5f8;--card:#fff;--tx:#10131a;--sub:#646b7a;--lijn:#e4e7ee;--acc:#4f46e5;--op:#fff;--zacht:#eeedfd;--schaduw:0 1px 2px #10131a0d,0 4px 14px #10131a0a}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0d12;--card:#161a22;--tx:#f2f3f7;--sub:#9aa1b2;--lijn:#262b36;--acc:#8b85ff;--op:#0b0d12;--zacht:#22223d;--schaduw:none}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--tx);font:15px/1.4 -apple-system,system-ui,sans-serif;padding:0 12px 32px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header{position:sticky;top:0;z-index:1000;background:var(--bg);margin:0 -12px;padding:calc(env(safe-area-inset-top) + 10px) 12px 8px}
+h1{font-size:20px;letter-spacing:-.02em;margin:0 0 8px}
+label{display:block;font-size:12px;color:var(--sub)}
+select,input[type=text],input[type=number],input[type=password]{display:block;width:100%;min-height:44px;margin-top:3px;padding:8px 12px;border:1px solid var(--lijn);border-radius:12px;background:var(--card);color:var(--tx);font:16px -apple-system,system-ui,sans-serif}
+button{border:1px solid var(--lijn);border-radius:12px;min-height:44px;padding:8px 14px;background:var(--card);color:var(--tx);font:600 14px -apple-system,system-ui,sans-serif;cursor:pointer}
 button:disabled{opacity:.4}
-article{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px}
-article{position:relative}article b{display:block;padding-right:44px}
-.hart{position:absolute;top:6px;right:6px;width:44px;height:44px;margin:0;padding:0;background:none;color:var(--sub);font-size:26px;line-height:1}
+.primair{background:var(--acc);border-color:var(--acc);color:var(--op)}
+.zoek{display:flex;gap:8px}.zoek input{margin:0;flex:1}.zoek button{white-space:nowrap}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:8px;padding:3px;border-radius:14px;background:var(--lijn)}
+.seg button{border:0;background:none;color:var(--sub);min-height:38px}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--tx);box-shadow:var(--schaduw)}
+#filters{margin:4px 0 10px;padding:12px;border:1px solid var(--lijn);border-radius:16px;background:var(--card);max-height:60vh;overflow:auto}
+#filters>label,#filters>details{margin-top:10px}
+.rij{display:flex;flex-wrap:wrap;gap:6px}
+.rij label{position:relative;display:flex;align-items:center;min-height:36px;padding:4px 12px;border:1px solid var(--lijn);border-radius:99px;color:var(--tx);font-size:14px;cursor:pointer}
+.rij input{position:absolute;opacity:0;pointer-events:none}
+.rij label:has(input:checked){background:var(--zacht);border-color:var(--acc);color:var(--acc);font-weight:600}
+.rij label:has(input:checked)::before{content:"✓ "}
+.rij label:has(input:focus-visible){outline:2px solid var(--acc)}
+summary{min-height:36px;padding:8px 0;color:var(--acc);font-weight:600;cursor:pointer}
+.voet{display:flex;gap:8px;margin-top:12px}.voet button{flex:1}
+#status{margin:6px 0;color:var(--sub);font-size:13px}
+.balk{display:flex;gap:8px;align-items:flex-end;margin-bottom:10px}.balk label{flex:1}.balk select{min-height:40px}.balk button{min-height:40px;margin-left:auto}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);margin:16px 2px 6px}h2 small{font-weight:400}
+article{display:grid;grid-template-columns:auto 1fr auto;gap:0 10px;align-items:start;margin-bottom:8px;padding:10px 6px 8px 10px;border-radius:16px;background:var(--card);box-shadow:var(--schaduw)}
+.badge{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;font-weight:800;font-size:13px;color:#fff;background:#8a90a0}
+.A{background:#0a7d3c}.B{background:#4c9a2a}.C{background:#a3b81a;color:#10131a}.D{background:#f2c80f;color:#10131a}.E{background:#f29a0f;color:#10131a}.F{background:#d9620c}.G{background:#c62828}
+article b{display:block;font-size:15px}article .meta{color:var(--sub);font-size:13px}
+em{margin-left:4px;padding:1px 6px;border-radius:99px;background:var(--zacht);color:var(--acc);font-style:normal;font-size:11px;font-weight:700}
+.links{display:flex;gap:6px;margin-top:6px}.links a{padding:5px 10px;border-radius:99px;background:var(--zacht);font-size:13px;font-weight:600}
+a{color:var(--acc);text-decoration:none}
+.hart{width:44px;height:44px;padding:0;border:0;background:none;color:var(--sub);font-size:24px;line-height:1}
 .hart[aria-pressed=true]{color:#e0245e}
-.leaflet-popup-content .hart{position:static;display:block}
-article b{display:block}article span{display:block;color:var(--sub);font-size:14px;margin:2px 0 8px}
-[hidden]{display:none!important}
-summary{color:var(--acc);margin:18px 0 12px}
-#wijkmenu summary{margin:0 0 12px;padding:11px 12px;border-radius:10px;background:var(--card)}
-.tweede{background:var(--card);color:var(--acc)}
-#kaart{height:65vh;border-radius:14px;margin-bottom:10px;z-index:0}
-.knoppen{display:flex;gap:8px}.knoppen button{background:var(--card);color:var(--acc)}.knoppen button[aria-pressed=true]{background:var(--acc);color:#fff}
-.leaflet-popup-content a{color:#0066d6}
-h2{font-size:18px;margin:20px 0 8px}h2 small{color:var(--sub);font-weight:400}
-a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;font-size:13px}
+.leeg{padding:28px 12px;text-align:center;color:var(--sub)}.leeg button{margin-top:10px}
+#kaart{height:68vh;border-radius:16px;z-index:0}
+.leaflet-popup-content a{color:#4338ca}.leaflet-popup-content .links a{background:#eeedfd}
+#melding{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);z-index:2000;display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100% - 24px);padding:6px 6px 6px 16px;border-radius:14px;background:var(--tx);color:var(--bg);font-size:14px}
+#melding button{background:none;border:0;color:inherit;text-decoration:underline}
+.extra{margin-top:12px;border-top:1px solid var(--lijn)}.extra label{margin-top:8px}.extra button{margin-top:8px;width:100%}.extra p{color:var(--sub)}
 </style></head><body>
+<header>
 <h1>Nieuwe energielabels</h1>
-<main><p id="status">Laden…</p>
-<div id="filters">
-<label>Woonplaats<input type="text" id="stad" list="steden" autocomplete="off" placeholder="Typ een plaats"></label>
+<div class="zoek">
+<input type="text" id="stad" list="steden" autocomplete="off" placeholder="Woonplaats" aria-label="Woonplaats">
+<button id="filterknop" aria-expanded="false" aria-controls="filters">Filters</button>
+</div>
 <datalist id="steden"></datalist>
+<div class="seg"><button id="toonlijst">Lijst</button><button id="toonkaart">Kaart</button><button id="toonfav">Favorieten</button></div>
+</header>
+<main>
+<div id="filters" hidden>
 <div class="rij" id="types"></div>
 <label>Minimale oppervlakte (m²)<input type="number" id="m2" min="0" step="5" inputmode="numeric"></label>
 <details id="wijkmenu"><summary id="wijktitel">Wijken: alle</summary>
-<button type="button" class="tweede" id="allewijken">Alle wijken</button>
-<div class="rij" id="wijken"></div></details>
+<div class="rij" id="wijken"></div><button type="button" id="allewijken">Alle wijken</button></details>
+<div class="voet"><button id="herstel">Herstel standaard</button><button class="primair" id="klaar">Toon woningen</button></div>
 </div>
-<button id="export" disabled>Exporteer als CSV</button>
-<div class="knoppen"><button id="toonlijst">Lijst</button><button id="toonkaart">Kaart</button><button id="toonfav">Favorieten</button></div>
-<div id="kaart" hidden></div>
+<p id="status" role="status">Laden…</p>
+<div class="balk">
 <label id="sorteerveld">Sorteren<select id="sorteer">
 <option value="wijk">Per wijk</option><option value="nieuw">Nieuwste eerst</option><option value="oud">Oudste eerst</option>
 <option value="groot">Grootste eerst</option><option value="klein">Kleinste eerst</option>
 <option value="label">Beste energielabel eerst</option><option value="straat">Straatnaam A-Z</option>
 </select></label>
+<button id="export" disabled title="Download deze lijst voor Excel">⤓ CSV</button>
+</div>
+<div id="kaart" hidden></div>
 <div id="lijst"></div>
-<details><summary>Data verversen</summary>
+<details class="extra"><summary>Uitleg</summary>
+<p><b>Nieuw</b>: label geregistreerd in de afgelopen 7 dagen. Een nieuw label betekent niet dat het huis te koop staat.</p>
+<p>De letter is het energielabel: groen is zuinig, rood is onzuinig. De m² komt uit de energieberekening en kan afwijken van een advertentie.</p>
+<p>♡ bewaart een woning bij Favorieten, alleen op dit apparaat.</p></details>
+<details class="extra"><summary>Data verversen</summary>
 <label>Woonplaats toevoegen (leeg = alleen verversen)<input type="text" id="nieuw"></label>
 <label id="tokenveld">GitHub-token (eenmalig op dit apparaat)<input type="password" id="token" autocomplete="off"></label>
-<button id="start">Start workflow</button>
-<p id="run"></p>
-<button class="tweede" id="vergeet">Token wissen</button>
+<button class="primair" id="start">Start workflow</button>
+<p id="run" role="status"></p>
+<button id="vergeet">Token wissen</button>
 </details>
 </main>
+<div id="melding" role="status" hidden><span id="meldtekst"></span><button id="ongedaan">Ongedaan maken</button></div>
 <script>
 const $=id=>document.getElementById(id);
 const TYPES=["Vrijstaand","2-onder-1-kap","Hoekwoning","Tussenwoning","Appartement","Overig"];
@@ -75,12 +108,24 @@ function hart(h){
   const b=el("button");b.className="hart";
   const zet=()=>{const aan=!!fav[favId(h)];b.textContent=aan?"♥":"♡";b.setAttribute("aria-pressed",aan);b.setAttribute("aria-label",aan?"Verwijder uit favorieten":"Bewaar als favoriet")};
   b.onclick=()=>{
-    const id=favId(h);
-    if(fav[id])delete fav[id];else fav[id]={...h,plaats:h.plaats||plaats};
-    try{localStorage.setItem("favorieten",JSON.stringify(fav))}catch(e){alert("Bewaren lukt niet in deze browser.")}
-    zet();if(keuze.weergave==="fav")teken();else{telFav();if(keuze.weergave==="kaart")tekenLijstHartjes()}
+    const id=favId(h),oud=fav[id];
+    const pas=()=>{
+      try{localStorage.setItem("favorieten",JSON.stringify(fav))}catch(e){alert("Bewaren lukt niet in deze browser.")}
+      zet();telFav();
+      if(keuze.weergave==="fav")teken();else{tekenLijstHartjes();if(keuze.weergave==="kaart")kaart.closePopup()}
+    };
+    if(oud){delete fav[id];toonMelding(`${oud.straat} ${oud.nr} verwijderd`,()=>{fav[id]=oud;pas()})}
+    else{fav[id]={...h,plaats:h.plaats||plaats};$("melding").hidden=true}
+    if(keuze.weergave==="kaart"&&!oud){try{localStorage.setItem("favorieten",JSON.stringify(fav))}catch(e){}zet();telFav();tekenLijstHartjes();return}
+    pas();
   };
   zet();return b;
+}
+let klok;
+function toonMelding(tekst,terug){
+  $("meldtekst").textContent=tekst;$("melding").hidden=false;clearTimeout(klok);
+  $("ongedaan").onclick=()=>{$("melding").hidden=true;terug()};
+  klok=setTimeout(()=>$("melding").hidden=true,6000);
 }
 const telFav=()=>{const n=Object.keys(fav).length;$("toonfav").textContent=n?`Favorieten (${n})`:"Favorieten"};
 // Na een hartje op de kaart moet ook de (verborgen) lijst kloppen.
@@ -91,9 +136,9 @@ const maps=h=>"https://www.google.com/maps/search/?api=1&query="+encodeURICompon
 let kaart,spelden;
 const straatbeeld=h=>h.punt?`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${h.punt[0]},${h.punt[1]}`:"";
 function linkjes(h){
-  const d=el("div");
-  [["Street View",straatbeeld(h)],["Google Maps",maps(h)]].filter(x=>x[1]).forEach(([t,u],i)=>{
-    const a=el("a",t);a.href=u;a.target="_blank";a.rel="noopener";if(i)d.append(" · ");d.append(a)});
+  const d=el("div");d.className="links";
+  [["Street View",straatbeeld(h)],["Maps",maps(h)]].filter(x=>x[1]).forEach(([t,u])=>{
+    const a=el("a",t);a.href=u;a.target="_blank";a.rel="noopener";d.append(a)});
   return d;
 }
 function tekenKaart(){
@@ -112,7 +157,7 @@ function tekenKaart(){
   met.forEach(h=>{
     const p=el("div"),link=linkjes(h);
     p.append(hart(h),el("b",`${h.straat} ${h.nr}`),el("br"),`${h.soort} · ${h.m2} m² · label ${h.label}`,el("br"),link);
-    L.circleMarker(h.punt,{radius:9,weight:2,color:"#fff",fillColor:"#0066d6",fillOpacity:1}).bindPopup(p).addTo(spelden)});
+    L.circleMarker(h.punt,{radius:9,weight:2,color:"#fff",fillColor:"#4f46e5",fillOpacity:1}).bindPopup(p).addTo(spelden)});
   if(met.length)kaart.fitBounds(met.map(h=>h.punt),{padding:[30,30],maxZoom:16});
 }
 function teken(){
@@ -136,24 +181,34 @@ function teken(){
   if(!volgorde[keuze.sorteer])keuze.sorteer="wijk";
   $("sorteer").value=keuze.sorteer;
   const isFav=keuze.weergave==="fav";
-  $("filters").hidden=isFav;
+  $("filterknop").hidden=isFav;if(isFav)zetFilters(false);
+  // Aantal filters dat afwijkt van de standaard.
+  const anders=(String(keuze.types)!==String(STANDAARD))+(keuze.m2!==115)+(gekozen.length>0);
+  $("filterknop").textContent=anders?`Filters (${anders})`:"Filters";
   if(isFav)zicht=Object.values(fav);
   telFav();
   zicht.sort((a,b)=>volgorde[keuze.sorteer](a,b)||straat(a,b));
   const week=new Date(meta.bijgewerkt)-7*864e5;
-  $("status").textContent=`${zicht.length} woningen in ${plaats}, afgelopen ${meta.dagen} dagen · bijgewerkt ${meta.bijgewerkt}`+(meta.ontbreekt?` · ${meta.ontbreekt} dag(en) niet geleverd door EP-Online`:"");
+  const dag=new Date(meta.bijgewerkt).toLocaleDateString("nl-NL",{day:"numeric",month:"short"});
+  $("status").textContent=`${zicht.length} woningen · ${keuze.types.length>3?keuze.types.length+" types":keuze.types.join(", ")||"geen type"} · vanaf ${keuze.m2} m² · bijgewerkt ${dag}`+(meta.ontbreekt?` · ${meta.ontbreekt} dag(en) niet geleverd door EP-Online`:"");
   if(isFav)$("status").textContent=`${zicht.length} favorieten, bewaard op dit apparaat`;
   $("export").disabled=!zicht.length;
   $("lijst").replaceChildren(...zicht.map(h=>{
-    const a=el("article"),link=linkjes(h);
-    a.append(el("b",`${h.straat} ${h.nr}`),el("span",`${keuze.sorteer==="wijk"?"":wijkVan(h)+" · "}${h.soort} · ${h.m2} m² · label ${h.label} · ${new Date(h.datum).toLocaleDateString("nl-NL",{day:"numeric",month:"short"})}`),link);
-    if(new Date(h.datum)>=week)a.querySelector("b").append(" ",el("em","Nieuw"));
-    a.append(hart(h));
+    const a=el("article"),midden=el("div"),titel=el("b",`${h.straat} ${h.nr}`),badge=el("div",h.label);
+    badge.className="badge "+(h.label[0]||"");badge.setAttribute("aria-label","Energielabel "+h.label);badge.title="Energielabel "+h.label;
+    const meta_=el("div",`${keuze.sorteer==="wijk"?"":wijkVan(h)+" · "}${h.soort} · ${h.m2} m² · ${new Date(h.datum).toLocaleDateString("nl-NL",{day:"numeric",month:"short"})}`);
+    meta_.className="meta";
+    if(new Date(h.datum)>=week)titel.append(" ",el("em","Nieuw"));
+    midden.append(titel,meta_,linkjes(h));a.append(badge,midden,hart(h));
     return a}));
   let vorige;
   if(keuze.sorteer==="wijk")[...$("lijst").children].forEach((a,i)=>{const w=wijkVan(zicht[i]);if(w===vorige)return;vorige=w;
     const kop=el("h2",w+" ");kop.append(el("small",`(${zicht.filter(h=>wijkVan(h)===w).length})`));a.before(kop)});
-  if(!zicht.length)$("lijst").append(el("p",isFav?"Nog geen favorieten. Tik op ♡ bij een woning.":"Geen woningen met deze keuze."));
+  if(!zicht.length){
+    const leeg=el("div",isFav?"Nog geen favorieten. Tik op ♡ bij een woning.":"Geen woningen met deze filters.");leeg.className="leeg";
+    if(!isFav){const k=el("button","Herstel standaardfilters");k.onclick=herstel;leeg.append(el("br"),k)}
+    $("lijst").append(leeg);
+  }
   tekenKaart();
 }
 async function laad(){
@@ -221,6 +276,17 @@ async function start(){
   finally{$("start").disabled=false}
 }
 $("start").onclick=start;
+function zetFilters(open){$("filters").hidden=!open;$("filterknop").setAttribute("aria-expanded",open)}
+function herstel(){
+  Object.assign(keuze,{types:[...STANDAARD],m2:115,wijken:[]});bewaar();$("m2").value=115;
+  document.querySelectorAll("#types input").forEach((c,i)=>c.checked=STANDAARD.includes(TYPES[i]));
+  if(meta)teken();
+}
+$("filterknop").onclick=()=>{zetFilters($("filters").hidden);scrollTo({top:0})};
+$("klaar").onclick=()=>zetFilters(false);
+$("herstel").onclick=herstel;
+addEventListener("keydown",e=>{if(e.key==="Escape")zetFilters(false)});
+$("stad").onfocus=()=>$("stad").select();
 $("sorteer").onchange=()=>{keuze.sorteer=$("sorteer").value;bewaar();teken()};
 $("allewijken").onclick=()=>{keuze.wijken=[];bewaar();if(meta)teken()};
 $("toonlijst").onclick=()=>{keuze.weergave="lijst";bewaar();teken()};
