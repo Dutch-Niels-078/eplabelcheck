@@ -46,6 +46,8 @@ a{color:var(--acc);text-decoration:none}
 .hart[aria-pressed=true]{color:#e0245e}
 .leeg{padding:28px 12px;text-align:center;color:var(--sub)}.leeg button{margin-top:10px}
 #kaart{height:68vh;border-radius:16px;z-index:0}
+.speld-punt{border:2px solid #fff;border-radius:50%;background:#4f46e5;box-shadow:0 1px 4px #0006}
+.speld-fav{color:#e0245e;font-size:32px;line-height:32px;text-align:center;text-shadow:-1.5px 0 #fff,1.5px 0 #fff,0 -1.5px #fff,0 1.5px #fff,0 2px 5px #0006}
 .leaflet-popup-content a{color:#4338ca}.leaflet-popup-content .links a{background:#eeedfd}
 #melding{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);z-index:2000;display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100% - 24px);padding:6px 6px 6px 16px;border-radius:14px;background:var(--tx);color:var(--bg);font-size:14px}
 #melding button{background:none;border:0;color:inherit;text-decoration:underline}
@@ -111,12 +113,12 @@ function hart(h){
     const id=favId(h),oud=fav[id];
     const pas=()=>{
       try{localStorage.setItem("favorieten",JSON.stringify(fav))}catch(e){alert("Bewaren lukt niet in deze browser.")}
-      zet();telFav();
+      zet();telFav();werkSpeld(id);
       if(keuze.weergave==="fav")teken();else{tekenLijstHartjes();if(keuze.weergave==="kaart")kaart.closePopup()}
     };
     if(oud){delete fav[id];toonMelding(`${oud.straat} ${oud.nr} verwijderd`,()=>{fav[id]=oud;pas()})}
     else{fav[id]={...h,plaats:h.plaats||plaats};$("melding").hidden=true}
-    if(keuze.weergave==="kaart"&&!oud){try{localStorage.setItem("favorieten",JSON.stringify(fav))}catch(e){}zet();telFav();tekenLijstHartjes();return}
+    if(keuze.weergave==="kaart"&&!oud){try{localStorage.setItem("favorieten",JSON.stringify(fav))}catch(e){}zet();telFav();werkSpeld(id);tekenLijstHartjes();return}
     pas();
   };
   zet();return b;
@@ -133,7 +135,10 @@ const tekenLijstHartjes=()=>document.querySelectorAll("#lijst article").forEach(
 let meta,huizen=[],zicht=[],plaats="",beurt=0;
 const bewaar=()=>{try{localStorage.setItem("keuze",JSON.stringify(keuze))}catch(e){}};
 const maps=h=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(`${h.straat} ${h.nr}, ${h.postcode} ${h.plaats||plaats}`);
-let kaart,spelden;
+let kaart,spelden,merkers={};
+// Favorieten krijgen een hartje, andere woningen een rondje.
+const speld=id=>L.divIcon(fav[id]?{className:"speld speld-fav",html:"♥",iconSize:[32,32],popupAnchor:[0,-12]}:{className:"speld speld-punt",iconSize:[20,20],popupAnchor:[0,-8]});
+const werkSpeld=id=>{if(merkers[id])merkers[id].setIcon(speld(id)).setZIndexOffset(fav[id]?1000:0)};
 const straatbeeld=h=>h.punt?`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${h.punt[0]},${h.punt[1]}`:"";
 function linkjes(h){
   const d=el("div");d.className="links";
@@ -152,12 +157,12 @@ function tekenKaart(){
     L.tileLayer("https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png",{maxZoom:19,attribution:"Kaartgegevens &copy; Kadaster"}).addTo(kaart);
     spelden=L.layerGroup().addTo(kaart);
   }
-  kaart.invalidateSize();spelden.clearLayers();
+  kaart.invalidateSize();spelden.clearLayers();merkers={};
   const met=zicht.filter(h=>h.punt);
   met.forEach(h=>{
     const p=el("div"),link=linkjes(h);
     p.append(hart(h),el("b",`${h.straat} ${h.nr}`),el("br"),`${h.soort} · ${h.m2} m² · label ${h.label}`,el("br"),link);
-    L.circleMarker(h.punt,{radius:9,weight:2,color:"#fff",fillColor:"#4f46e5",fillOpacity:1}).bindPopup(p).addTo(spelden)});
+    const id=favId(h);merkers[id]=L.marker(h.punt,{icon:speld(id),zIndexOffset:fav[id]?1000:0,title:`${h.straat} ${h.nr}`}).bindPopup(p).addTo(spelden)});
   if(met.length)kaart.fitBounds(met.map(h=>h.punt),{padding:[30,30],maxZoom:16});
 }
 function teken(){
