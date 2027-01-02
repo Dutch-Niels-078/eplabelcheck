@@ -1,6 +1,6 @@
 # eplabelcheck
 
-Nieuwe energielabels (afgelopen 30 dagen) van vrijstaande woningen, 2-onder-1-kap en hoekwoningen in de gekozen woonplaatsen (`steden.json`, begint met Dordrecht).
+Nieuwe energielabels (afgelopen 30 dagen) van woningen in de gekozen woonplaatsen (`steden.json`, begint met Dordrecht).
 Kies woonplaats, type en oppervlakte; exporteer als CSV. De gegevens worden elke zaterdag bijgewerkt.
 
 ## Instellen

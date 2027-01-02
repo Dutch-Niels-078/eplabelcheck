@@ -36,6 +36,11 @@ a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;fo
 <button id="export" disabled>Exporteer als CSV</button>
 <div class="knoppen"><button id="toonlijst">Lijst</button><button id="toonkaart">Kaart</button></div>
 <div id="kaart" hidden></div>
+<label id="sorteerveld">Sorteren<select id="sorteer">
+<option value="wijk">Per wijk</option><option value="nieuw">Nieuwste eerst</option><option value="oud">Oudste eerst</option>
+<option value="groot">Grootste eerst</option><option value="klein">Kleinste eerst</option>
+<option value="label">Beste energielabel eerst</option><option value="straat">Straatnaam A-Z</option>
+</select></label>
 <div id="lijst"></div>
 <details><summary>Data verversen</summary>
 <label>Woonplaats toevoegen (leeg = alleen verversen)<input type="text" id="nieuw"></label>
@@ -47,10 +52,11 @@ a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;fo
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const TYPES=["Vrijstaand","2-onder-1-kap","Hoekwoning"];
+const TYPES=["Vrijstaand","2-onder-1-kap","Hoekwoning","Tussenwoning","Appartement","Overig"];
+const STANDAARD=TYPES.slice(0,3);
 const el=(t,x="")=>{const e=document.createElement(t);e.textContent=x;return e};
 const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
-let keuze={stad:"Dordrecht",types:[...TYPES],m2:115};
+let keuze={stad:"Dordrecht",types:[...STANDAARD],m2:115,sorteer:"wijk"};
 try{Object.assign(keuze,JSON.parse(localStorage.getItem("keuze"))||{})}catch(e){}
 let meta,huizen=[],zicht=[],plaats="",beurt=0;
 const bewaar=()=>{try{localStorage.setItem("keuze",JSON.stringify(keuze))}catch(e){}};
@@ -65,7 +71,7 @@ function linkjes(h){
 }
 function tekenKaart(){
   const aan=keuze.weergave==="kaart"&&!!window.L;
-  $("kaart").hidden=!aan;$("lijst").hidden=aan;
+  $("kaart").hidden=!aan;$("lijst").hidden=aan;$("sorteerveld").hidden=aan;
   $("toonlijst").setAttribute("aria-pressed",!aan);$("toonkaart").setAttribute("aria-pressed",aan);
   if(!aan)return;
   if(!kaart){
@@ -89,18 +95,26 @@ function teken(){
   const gekozen=wijken.includes(keuze.wijk)?keuze.wijk:"";
   $("wijk").replaceChildren(...["",...wijken].map(w=>{const o=el("option",w?`${w} (${telling[w]||0})`:"Alle wijken");o.value=w;return o}));
   $("wijk").value=gekozen;
-  // Gesorteerd per wijk, daarbinnen nieuwste eerst.
-  zicht=passend.filter(h=>!gekozen||wijkVan(h)===gekozen).sort((a,b)=>wijkVan(a).localeCompare(wijkVan(b),"nl")||b.datum.localeCompare(a.datum));
+  zicht=passend.filter(h=>!gekozen||wijkVan(h)===gekozen);
+  // A++++ is het beste label, G het slechtste; onbekend komt achteraan.
+  const rang=l=>/^[A-G]\+*$/.test(l)?"ABCDEFG".indexOf(l[0])*10-(l.length-1):99;
+  const straat=(a,b)=>a.straat.localeCompare(b.straat,"nl")||a.nr.localeCompare(b.nr,"nl",{numeric:true});
+  const nieuwst=(a,b)=>b.datum.localeCompare(a.datum);
+  const volgorde={wijk:(a,b)=>wijkVan(a).localeCompare(wijkVan(b),"nl")||nieuwst(a,b),nieuw:nieuwst,oud:(a,b)=>-nieuwst(a,b),
+    groot:(a,b)=>b.m2-a.m2,klein:(a,b)=>a.m2-b.m2,label:(a,b)=>rang(a.label)-rang(b.label),straat};
+  if(!volgorde[keuze.sorteer])keuze.sorteer="wijk";
+  $("sorteer").value=keuze.sorteer;
+  zicht.sort((a,b)=>volgorde[keuze.sorteer](a,b)||straat(a,b));
   const week=new Date(meta.bijgewerkt)-7*864e5;
   $("status").textContent=`${zicht.length} woningen in ${plaats}, afgelopen ${meta.dagen} dagen · bijgewerkt ${meta.bijgewerkt}`+(meta.ontbreekt?` · ${meta.ontbreekt} dag(en) niet geleverd door EP-Online`:"");
   $("export").disabled=!zicht.length;
   $("lijst").replaceChildren(...zicht.map(h=>{
     const a=el("article"),link=linkjes(h);
-    a.append(el("b",`${h.straat} ${h.nr}`),el("span",`${h.soort} · ${h.m2} m² · label ${h.label} · ${new Date(h.datum).toLocaleDateString("nl-NL",{day:"numeric",month:"short"})}`),link);
+    a.append(el("b",`${h.straat} ${h.nr}`),el("span",`${keuze.sorteer==="wijk"?"":wijkVan(h)+" · "}${h.soort} · ${h.m2} m² · label ${h.label} · ${new Date(h.datum).toLocaleDateString("nl-NL",{day:"numeric",month:"short"})}`),link);
     if(new Date(h.datum)>=week)a.querySelector("b").append(" ",el("em","Nieuw"));
     return a}));
   let vorige;
-  [...$("lijst").children].forEach((a,i)=>{const w=wijkVan(zicht[i]);if(w===vorige)return;vorige=w;
+  if(keuze.sorteer==="wijk")[...$("lijst").children].forEach((a,i)=>{const w=wijkVan(zicht[i]);if(w===vorige)return;vorige=w;
     const kop=el("h2",w+" ");kop.append(el("small",`(${zicht.filter(h=>wijkVan(h)===w).length})`));a.before(kop)});
   if(!zicht.length)$("lijst").append(el("p","Geen woningen met deze keuze."));
   tekenKaart();
@@ -170,6 +184,7 @@ async function start(){
   finally{$("start").disabled=false}
 }
 $("start").onclick=start;
+$("sorteer").onchange=()=>{keuze.sorteer=$("sorteer").value;bewaar();teken()};
 $("wijk").onchange=()=>{keuze.wijk=$("wijk").value;bewaar();teken()};
 $("toonlijst").onclick=()=>{keuze.weergave="lijst";bewaar();tekenKaart()};
 $("toonkaart").onclick=()=>{keuze.weergave="kaart";bewaar();tekenKaart()};

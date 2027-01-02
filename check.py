@@ -14,11 +14,14 @@ def velden(elem):
     return {lokaal(e.tag): e.text.strip() for e in elem.iter() if e.text and e.text.strip()}
 
 def soort(r):
+    """Woningtype, of None voor gebouwen die geen woning zijn."""
+    if r.get("Gebouwklasse") == "U": return None
     t = r.get("Gebouwtype", "").lower(); s = r.get("Gebouwsubtype", "").lower()
     if "vrijstaand" in t: return "Vrijstaand"
     if "kap" in t and ("twee" in t or "2" in t): return "2-onder-1-kap"
-    if "rijwoning" in t and "hoek" in t + s: return "Hoekwoning"
-    return None
+    if "rijwoning" in t: return "Hoekwoning" if "hoek" in t + s else "Tussenwoning"
+    if "appartement" in t: return "Appartement"
+    return "Overig" if t or r.get("Gebouwklasse") == "W" else None
 
 def sleutel(r):
     return "|".join(r.get(k, "").upper() for k in
