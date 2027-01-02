@@ -16,6 +16,10 @@ select,input[type=text],input[type=number],input[type=password]{display:block;bo
 button{border:0;border-radius:10px;padding:11px 16px;background:var(--acc);color:#fff;font:inherit;width:100%;margin-bottom:14px}
 button:disabled{opacity:.4}
 article{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px}
+article{position:relative}article b{display:block;padding-right:44px}
+.hart{position:absolute;top:6px;right:6px;width:44px;height:44px;margin:0;padding:0;background:none;color:var(--sub);font-size:26px;line-height:1}
+.hart[aria-pressed=true]{color:#e0245e}
+.leaflet-popup-content .hart{position:static;display:block}
 article b{display:block}article span{display:block;color:var(--sub);font-size:14px;margin:2px 0 8px}
 [hidden]{display:none!important}
 summary{color:var(--acc);margin:18px 0 12px}
@@ -28,13 +32,15 @@ a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;fo
 </style></head><body>
 <h1>Nieuwe energielabels</h1>
 <main><p id="status">Laden…</p>
+<div id="filters">
 <label>Woonplaats<input type="text" id="stad" list="steden" autocomplete="off" placeholder="Typ een plaats"></label>
 <datalist id="steden"></datalist>
 <div class="rij" id="types"></div>
 <label>Minimale oppervlakte (m²)<input type="number" id="m2" min="0" step="5" inputmode="numeric"></label>
 <label>Wijk<select id="wijk"><option value="">Alle wijken</option></select></label>
+</div>
 <button id="export" disabled>Exporteer als CSV</button>
-<div class="knoppen"><button id="toonlijst">Lijst</button><button id="toonkaart">Kaart</button></div>
+<div class="knoppen"><button id="toonlijst">Lijst</button><button id="toonkaart">Kaart</button><button id="toonfav">Favorieten</button></div>
 <div id="kaart" hidden></div>
 <label id="sorteerveld">Sorteren<select id="sorteer">
 <option value="wijk">Per wijk</option><option value="nieuw">Nieuwste eerst</option><option value="oud">Oudste eerst</option>
@@ -58,9 +64,27 @@ const el=(t,x="")=>{const e=document.createElement(t);e.textContent=x;return e};
 const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
 let keuze={stad:"Dordrecht",types:[...STANDAARD],m2:115,sorteer:"wijk"};
 try{Object.assign(keuze,JSON.parse(localStorage.getItem("keuze"))||{})}catch(e){}
+// Favorieten worden volledig bewaard, zodat ze blijven als het label ouder dan 30 dagen is.
+let fav={};
+try{fav=JSON.parse(localStorage.getItem("favorieten"))||{}}catch(e){}
+const favId=h=>`${h.postcode}|${h.nr}`;
+function hart(h){
+  const b=el("button");b.className="hart";
+  const zet=()=>{const aan=!!fav[favId(h)];b.textContent=aan?"♥":"♡";b.setAttribute("aria-pressed",aan);b.setAttribute("aria-label",aan?"Verwijder uit favorieten":"Bewaar als favoriet")};
+  b.onclick=()=>{
+    const id=favId(h);
+    if(fav[id])delete fav[id];else fav[id]={...h,plaats:h.plaats||plaats};
+    try{localStorage.setItem("favorieten",JSON.stringify(fav))}catch(e){alert("Bewaren lukt niet in deze browser.")}
+    zet();if(keuze.weergave==="fav")teken();else{telFav();if(keuze.weergave==="kaart")tekenLijstHartjes()}
+  };
+  zet();return b;
+}
+const telFav=()=>{const n=Object.keys(fav).length;$("toonfav").textContent=n?`Favorieten (${n})`:"Favorieten"};
+// Na een hartje op de kaart moet ook de (verborgen) lijst kloppen.
+const tekenLijstHartjes=()=>document.querySelectorAll("#lijst article").forEach((a,i)=>a.querySelector(".hart").replaceWith(hart(zicht[i])));
 let meta,huizen=[],zicht=[],plaats="",beurt=0;
 const bewaar=()=>{try{localStorage.setItem("keuze",JSON.stringify(keuze))}catch(e){}};
-const maps=h=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(`${h.straat} ${h.nr}, ${h.postcode} ${plaats}`);
+const maps=h=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(`${h.straat} ${h.nr}, ${h.postcode} ${h.plaats||plaats}`);
 let kaart,spelden;
 const straatbeeld=h=>h.punt?`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${h.punt[0]},${h.punt[1]}`:"";
 function linkjes(h){
@@ -71,8 +95,9 @@ function linkjes(h){
 }
 function tekenKaart(){
   const aan=keuze.weergave==="kaart"&&!!window.L;
+  $("toonfav").setAttribute("aria-pressed",keuze.weergave==="fav");
   $("kaart").hidden=!aan;$("lijst").hidden=aan;$("sorteerveld").hidden=aan;
-  $("toonlijst").setAttribute("aria-pressed",!aan);$("toonkaart").setAttribute("aria-pressed",aan);
+  $("toonlijst").setAttribute("aria-pressed",!aan&&keuze.weergave!=="fav");$("toonkaart").setAttribute("aria-pressed",aan);
   if(!aan)return;
   if(!kaart){
     kaart=L.map("kaart").setView([52.1,5.3],7);
@@ -83,7 +108,7 @@ function tekenKaart(){
   const met=zicht.filter(h=>h.punt);
   met.forEach(h=>{
     const p=el("div"),link=linkjes(h);
-    p.append(el("b",`${h.straat} ${h.nr}`),el("br"),`${h.soort} · ${h.m2} m² · label ${h.label}`,el("br"),link);
+    p.append(hart(h),el("b",`${h.straat} ${h.nr}`),el("br"),`${h.soort} · ${h.m2} m² · label ${h.label}`,el("br"),link);
     L.circleMarker(h.punt,{radius:9,weight:2,color:"#fff",fillColor:"#0066d6",fillOpacity:1}).bindPopup(p).addTo(spelden)});
   if(met.length)kaart.fitBounds(met.map(h=>h.punt),{padding:[30,30],maxZoom:16});
 }
@@ -104,24 +129,30 @@ function teken(){
     groot:(a,b)=>b.m2-a.m2,klein:(a,b)=>a.m2-b.m2,label:(a,b)=>rang(a.label)-rang(b.label),straat};
   if(!volgorde[keuze.sorteer])keuze.sorteer="wijk";
   $("sorteer").value=keuze.sorteer;
+  const isFav=keuze.weergave==="fav";
+  $("filters").hidden=isFav;
+  if(isFav)zicht=Object.values(fav);
+  telFav();
   zicht.sort((a,b)=>volgorde[keuze.sorteer](a,b)||straat(a,b));
   const week=new Date(meta.bijgewerkt)-7*864e5;
   $("status").textContent=`${zicht.length} woningen in ${plaats}, afgelopen ${meta.dagen} dagen · bijgewerkt ${meta.bijgewerkt}`+(meta.ontbreekt?` · ${meta.ontbreekt} dag(en) niet geleverd door EP-Online`:"");
+  if(isFav)$("status").textContent=`${zicht.length} favorieten, bewaard op dit apparaat`;
   $("export").disabled=!zicht.length;
   $("lijst").replaceChildren(...zicht.map(h=>{
     const a=el("article"),link=linkjes(h);
     a.append(el("b",`${h.straat} ${h.nr}`),el("span",`${keuze.sorteer==="wijk"?"":wijkVan(h)+" · "}${h.soort} · ${h.m2} m² · label ${h.label} · ${new Date(h.datum).toLocaleDateString("nl-NL",{day:"numeric",month:"short"})}`),link);
     if(new Date(h.datum)>=week)a.querySelector("b").append(" ",el("em","Nieuw"));
+    a.append(hart(h));
     return a}));
   let vorige;
   if(keuze.sorteer==="wijk")[...$("lijst").children].forEach((a,i)=>{const w=wijkVan(zicht[i]);if(w===vorige)return;vorige=w;
     const kop=el("h2",w+" ");kop.append(el("small",`(${zicht.filter(h=>wijkVan(h)===w).length})`));a.before(kop)});
-  if(!zicht.length)$("lijst").append(el("p","Geen woningen met deze keuze."));
+  if(!zicht.length)$("lijst").append(el("p",isFav?"Nog geen favorieten. Tik op ♡ bij een woning.":"Geen woningen met deze keuze."));
   tekenKaart();
 }
 async function laad(){
   const nr=++beurt,naam=meta.plaatsen.find(p=>p.toLowerCase()===$("stad").value.trim().toLowerCase());
-  if(!naam){huizen=[];zicht=[];$("lijst").replaceChildren();$("export").disabled=true;
+  if(!naam){huizen=[];if(keuze.weergave==="fav")return teken();zicht=[];$("lijst").replaceChildren();$("export").disabled=true;
     $("status").textContent="Kies een woonplaats uit de lijst. Staat je plaats er niet bij, vraag dan de beheerder om hem toe te voegen.";return}
   let data;
   try{data=await lees(`data/${slug(naam)}.json`)}
@@ -132,8 +163,8 @@ async function laad(){
 async function exporteer(){
   const cel=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
   const rijen=[["Straat","Huisnummer","Postcode","Woonplaats","Wijk","Type","m2","Label","Geregistreerd","Google Maps","Street View"],
-    ...zicht.map(h=>[h.straat,h.nr,h.postcode,plaats,h.wijk||"",h.soort,h.m2,h.label,h.datum,maps(h),straatbeeld(h)])];
-  const naam=`energielabels-${slug(plaats)}-${meta.bijgewerkt}.csv`;
+    ...zicht.map(h=>[h.straat,h.nr,h.postcode,h.plaats||plaats,h.wijk||"",h.soort,h.m2,h.label,h.datum,maps(h),straatbeeld(h)])];
+  const naam=`energielabels-${keuze.weergave==="fav"?"favorieten":slug(plaats)}-${meta.bijgewerkt}.csv`;
   const bestand=new File(["\ufeff"+rijen.map(r=>r.map(cel).join(";")).join("\r\n")],naam,{type:"text/csv"});
   if(/iPhone|iPad/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[bestand]})){
     try{await navigator.share({files:[bestand]})}catch(e){}return}
@@ -186,8 +217,9 @@ async function start(){
 $("start").onclick=start;
 $("sorteer").onchange=()=>{keuze.sorteer=$("sorteer").value;bewaar();teken()};
 $("wijk").onchange=()=>{keuze.wijk=$("wijk").value;bewaar();teken()};
-$("toonlijst").onclick=()=>{keuze.weergave="lijst";bewaar();tekenKaart()};
-$("toonkaart").onclick=()=>{keuze.weergave="kaart";bewaar();tekenKaart()};
+$("toonlijst").onclick=()=>{keuze.weergave="lijst";bewaar();teken()};
+$("toonfav").onclick=()=>{keuze.weergave="fav";bewaar();teken()};
+$("toonkaart").onclick=()=>{keuze.weergave="kaart";bewaar();teken()};
 $("vergeet").onclick=()=>{opslag("github-token",null);$("tokenveld").hidden=false;$("run").textContent="Token gewist."};
 opslag("code",null);opslag("token",null);
 $("stad").oninput=laad;
