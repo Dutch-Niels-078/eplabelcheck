@@ -120,7 +120,9 @@ def postcodes(plaats, begin=""):
     docs = res["docs"]
     for start in range(100, totaal, 100):
         docs += pdok("*:*", filters, start)["docs"]
-    return {d["postcode"]: d.get("straatnaam") for d in docs if d.get("postcode")}
+    # PDOK zoekt op losse woorden: "Dordrecht" vindt ook "Nieuw-Dordrecht". Alleen exact telt.
+    return {d["postcode"]: d.get("straatnaam") for d in docs
+            if d.get("postcode") and d.get("woonplaatsnaam") == plaats}
 
 def slug(naam):
     return re.sub(r"[^a-z0-9]+", "-", naam.lower()).strip("-")
