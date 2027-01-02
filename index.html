@@ -23,6 +23,7 @@ article{position:relative}article b{display:block;padding-right:44px}
 article b{display:block}article span{display:block;color:var(--sub);font-size:14px;margin:2px 0 8px}
 [hidden]{display:none!important}
 summary{color:var(--acc);margin:18px 0 12px}
+#wijkmenu summary{margin:0 0 12px;padding:11px 12px;border-radius:10px;background:var(--card)}
 .tweede{background:var(--card);color:var(--acc)}
 #kaart{height:65vh;border-radius:14px;margin-bottom:10px;z-index:0}
 .knoppen{display:flex;gap:8px}.knoppen button{background:var(--card);color:var(--acc)}.knoppen button[aria-pressed=true]{background:var(--acc);color:#fff}
@@ -37,7 +38,9 @@ a{color:var(--acc);text-decoration:none}em{color:var(--acc);font-style:normal;fo
 <datalist id="steden"></datalist>
 <div class="rij" id="types"></div>
 <label>Minimale oppervlakte (m²)<input type="number" id="m2" min="0" step="5" inputmode="numeric"></label>
-<label>Wijk<select id="wijk"><option value="">Alle wijken</option></select></label>
+<details id="wijkmenu"><summary id="wijktitel">Wijken: alle</summary>
+<button type="button" class="tweede" id="allewijken">Alle wijken</button>
+<div class="rij" id="wijken"></div></details>
 </div>
 <button id="export" disabled>Exporteer als CSV</button>
 <div class="knoppen"><button id="toonlijst">Lijst</button><button id="toonkaart">Kaart</button><button id="toonfav">Favorieten</button></div>
@@ -117,10 +120,13 @@ function teken(){
   const wijkVan=h=>h.wijk||"Wijk onbekend";
   const telling={};passend.forEach(h=>telling[wijkVan(h)]=(telling[wijkVan(h)]||0)+1);
   const wijken=[...new Set(huizen.map(wijkVan))].sort((a,b)=>a.localeCompare(b,"nl"));
-  const gekozen=wijken.includes(keuze.wijk)?keuze.wijk:"";
-  $("wijk").replaceChildren(...["",...wijken].map(w=>{const o=el("option",w?`${w} (${telling[w]||0})`:"Alle wijken");o.value=w;return o}));
-  $("wijk").value=gekozen;
-  zicht=passend.filter(h=>!gekozen||wijkVan(h)===gekozen);
+  // Geen vinkjes betekent: alle wijken.
+  const gekozen=(keuze.wijken||[]).filter(w=>wijken.includes(w));
+  $("wijktitel").textContent="Wijken: "+(!gekozen.length?"alle":gekozen.length<3?gekozen.join(", "):`${gekozen.length} gekozen`);
+  $("wijken").replaceChildren(...wijken.map(w=>{const l=el("label"),c=el("input");c.type="checkbox";c.checked=gekozen.includes(w);
+    c.onchange=()=>{keuze.wijken=c.checked?[...gekozen,w]:gekozen.filter(x=>x!==w);bewaar();teken()};
+    l.append(c,` ${w} (${telling[w]||0})`);return l}));
+  zicht=passend.filter(h=>!gekozen.length||gekozen.includes(wijkVan(h)));
   // A++++ is het beste label, G het slechtste; onbekend komt achteraan.
   const rang=l=>/^[A-G]\+*$/.test(l)?"ABCDEFG".indexOf(l[0])*10-(l.length-1):99;
   const straat=(a,b)=>a.straat.localeCompare(b.straat,"nl")||a.nr.localeCompare(b.nr,"nl",{numeric:true});
@@ -216,7 +222,7 @@ async function start(){
 }
 $("start").onclick=start;
 $("sorteer").onchange=()=>{keuze.sorteer=$("sorteer").value;bewaar();teken()};
-$("wijk").onchange=()=>{keuze.wijk=$("wijk").value;bewaar();teken()};
+$("allewijken").onclick=()=>{keuze.wijken=[];bewaar();if(meta)teken()};
 $("toonlijst").onclick=()=>{keuze.weergave="lijst";bewaar();teken()};
 $("toonfav").onclick=()=>{keuze.weergave="fav";bewaar();teken()};
 $("toonkaart").onclick=()=>{keuze.weergave="kaart";bewaar();teken()};
